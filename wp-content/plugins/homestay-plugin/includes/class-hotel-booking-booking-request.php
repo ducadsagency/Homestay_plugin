@@ -1,0 +1,7 @@
+<?php
+defined('ABSPATH') || exit;
+final class Hotel_Booking_Booking_Request {
+    private function __construct(private Hotel_Booking_Cart $cart, private array $guest) {}
+    public static function from_array(array $input): self { $phone=trim((string)($input['phone']??'')); if($phone===''||!preg_match('/^[0-9+() .-]{7,25}$/',$phone)) throw new InvalidArgumentException('Số điện thoại không hợp lệ.'); $cart=new Hotel_Booking_Cart((int)($input['branchId']??0),(int)($input['counterType']??0),trim((string)($input['checkInTime']??'')),trim((string)($input['checkOutTime']??''))); if(!is_array($input['roomClasses']??null)||$input['roomClasses']===[]) throw new InvalidArgumentException('Cần chọn ít nhất một hạng phòng.'); foreach($input['roomClasses'] as $room) { if(!is_array($room)) throw new InvalidArgumentException('Hạng phòng không hợp lệ.'); $cart->add((int)($room['id']??0),(int)($room['quantity']??0),'',0,0,trim((string)($room['note']??''))); } $email=trim((string)($input['email']??'')); if($email!==''&&!filter_var($email,FILTER_VALIDATE_EMAIL)) throw new InvalidArgumentException('Email không hợp lệ.'); return new self($cart,['phone'=>$phone,'customerName'=>trim((string)($input['customerName']??'')),'email'=>$email,'adultQuantity'=>max(0,(int)($input['adultQuantity']??0)),'childQuantity'=>max(0,(int)($input['childQuantity']??0)),'note'=>trim((string)($input['note']??''))]); }
+    public function cart(): Hotel_Booking_Cart { return $this->cart; } public function guest(): array { return $this->guest; }
+}
