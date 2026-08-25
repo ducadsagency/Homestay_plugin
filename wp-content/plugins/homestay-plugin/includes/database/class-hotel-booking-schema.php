@@ -1,0 +1,261 @@
+<?php
+/**
+ * Định nghĩa schema DB.
+ *
+ * Nguyên tắc bắt buộc (db.md §1, §28): mọi column lấy từ tài liệu KiotViet phải giữ
+ * nguyên 100% tên gốc, kể cả camelCase và capitalization. Mọi column do plugin thêm
+ * đều được ghi chú PLUGIN EXTENSION ngay tại dòng khai báo.
+ *
+ * Bảng mapping đầy đủ: docs/kiotviet-field-mapping.md
+ */
+defined('ABSPATH') || exit;
+
+final class Hotel_Booking_Schema {
+    /** Kiểu tiền: db.md §17 cấm tuyệt đối FLOAT. */
+    private const MONEY = 'decimal(19,4)';
+    private const RATIO = 'decimal(9,4)';
+
+    /** Hậu tố bảng (chưa có prefix WordPress). */
+    public const TABLES = [
+        'hotel_orders',
+        'hotel_order_details',
+        'hotel_order_attachments',
+        'hotel_sale_channels',
+        'hotel_product_cache',
+        'hotel_room_class_cache',
+        'hotel_booking_intents',
+        'hotel_webhook_events',
+        'hotel_sync_state',
+        'hotel_booking_addons',
+        'hotel_plugin_order_discounts',
+    ];
+
+    /** Tên bảng đầy đủ, luôn dùng prefix động (db.md §2). */
+    public static function table(string $suffix): string {
+        global $wpdb;
+        return $wpdb->prefix . $suffix;
+    }
+
+    /** @return array<string,string> suffix => câu CREATE TABLE cho dbDelta. */
+    public static function statements(): array {
+        global $wpdb;
+        $charset = $wpdb->get_charset_collate();
+        $money = self::MONEY;
+        $ratio = self::RATIO;
+        $out = [];
+
+        // ---- Mirror Order (db.md §3): 26 field KiotViet + 2 PLUGIN EXTENSION ----
+        $out['hotel_orders'] = "CREATE TABLE " . self::table('hotel_orders') . " (
+uuid char(36) NOT NULL,
+customerId bigint unsigned NULL,
+purchaseDate datetime NULL,
+code varchar(64) NULL,
+branchId bigint unsigned NULL,
+status int NULL,
+modifiedDate datetime NULL,
+retailerId bigint unsigned NULL,
+discount {$money} NULL,
+soldById bigint unsigned NULL,
+createdDate datetime NULL,
+createdBy bigint unsigned NULL,
+createdByName varchar(255) NULL,
+modifiedBy bigint unsigned NULL,
+discountRatio {$ratio} NULL,
+total {$money} NULL,
+totalPayment {$money} NULL,
+surcharge {$money} NULL,
+saleChannelId bigint unsigned NULL,
+originVersion varchar(64) NULL,
+historyNote text NULL,
+isCompletedPayment tinyint(1) NULL,
+adultQuantity int NULL,
+childQuantity int NULL,
+subTotal {$money} NULL,
+discountValue {$money} NULL,
+rawPayload longtext NULL,
+syncedAt datetime NULL,
+PRIMARY KEY  (uuid),
+KEY code (code),
+KEY customerId (customerId),
+KEY branchId (branchId),
+KEY status (status),
+KEY purchaseDate (purchaseDate),
+KEY createdDate (createdDate),
+KEY saleChannelId (saleChannelId)
+) {$charset};";
+
+        // ---- Mirror Order Detail (db.md §7): 25 field KiotViet + 2 PLUGIN EXTENSION ----
+        // `id` là id do KiotViet cấp, KHÔNG dùng AUTO_INCREMENT.
+        $out['hotel_order_details'] = "CREATE TABLE " . self::table('hotel_order_details') . " (
+uuid char(36) NOT NULL,
+id bigint unsigned NULL,
+orderId bigint unsigned NULL,
+productId bigint unsigned NULL,
+quantity decimal(19,4) NULL,
+price {$money} NULL,
+discount {$money} NULL,
+createdDate datetime NULL,
+discountRatio {$ratio} NULL,
+modifiedDate datetime NULL,
+orderUuid char(36) NULL,
+isDeleted tinyint(1) NULL,
+roomId bigint unsigned NULL,
+roomName varchar(255) NULL,
+checkInTime datetime NULL,
+checkOutTime datetime NULL,
+status int NULL,
+productType int NULL,
+counterType int NULL,
+retailerId bigint unsigned NULL,
+branchId bigint unsigned NULL,
+basePrice {$money} NULL,
+subTotal {$money} NULL,
+parentUuid char(36) NULL,
+extraFeeId bigint unsigned NULL,
+rawPayload longtext NULL,
+syncedAt datetime NULL,
+PRIMARY KEY  (uuid),
+KEY id (id),
+KEY orderId (orderId),
+KEY orderUuid (orderUuid),
+KEY productId (productId),
+KEY productType (productType),
+KEY counterType (counterType),
+KEY branchId (branchId),
+KEY parentUuid (parentUuid),
+KEY extraFeeId (extraFeeId),
+KEY checkInTime (checkInTime),
+KEY checkOutTime (checkOutTime),
+KEY overlap (roomId,status,checkInTime,checkOutTime)
+) {$charset};";
+
+        // ---- Attachments (db.md §13): 4 field KiotViet + 2 PLUGIN EXTENSION ----
+        // orderUuid = PLUGIN EXTENSION: object attachment trong tài liệu KHÔNG có field này.
+        $out['hotel_order_attachments'] = "CREATE TABLE " . self::table('hotel_order_attachments') . " (
+id bigint unsigned NOT NULL,
+attachmentUrl text NULL,
+fileName varchar(255) NULL,
+createdDate datetime NULL,
+orderUuid char(36) NULL,
+rawPayload longtext NULL,
+PRIMARY KEY  (id),
+KEY orderUuid (orderUuid)
+) {$charset};";
+
+        // ---- Sale Channel (db.md §14): 6 field KiotViet + 2 PLUGIN EXTENSION ----
+        // `Description` giữ nguyên chữ D hoa theo db.md §14/§29.
+        $out['hotel_sale_channels'] = "CREATE TABLE " . self::table('hotel_sale_channels') . " (
+id bigint unsigned NOT NULL,
+name varchar(191) NULL,
+isActive tinyint(1) NULL,
+createdBy bigint unsigned NULL,
+createdDate datetime NULL,
+Description text NULL,
+rawPayload longtext NULL,
+syncedAt datetime NULL,
+PRIMARY KEY  (id),
+KEY name (name),
+KEY isActive (isActive)
+) {$charset};";
+
+        return $out + self::extension_statements($charset, $money);
+    }
+
+    /**
+     * Bảng PLUGIN EXTENSION (document.md §4). Toàn bộ column ở đây do plugin định nghĩa,
+     * không có column nào được coi là field KiotViet.
+     *
+     * @return array<string,string>
+     */
+    private static function extension_statements(string $charset, string $money): array {
+        $out = [];
+
+        $out['hotel_product_cache'] = "CREATE TABLE " . self::table('hotel_product_cache') . " (
+productId bigint unsigned NOT NULL,
+branchId bigint unsigned NOT NULL,
+payload longtext NOT NULL,
+cachedAt datetime NOT NULL,
+expiresAt datetime NOT NULL,
+PRIMARY KEY  (productId,branchId),
+KEY expiresAt (expiresAt)
+) {$charset};";
+
+        $out['hotel_room_class_cache'] = "CREATE TABLE " . self::table('hotel_room_class_cache') . " (
+roomClassId bigint unsigned NOT NULL,
+branchId bigint unsigned NOT NULL,
+payload longtext NOT NULL,
+cachedAt datetime NOT NULL,
+expiresAt datetime NOT NULL,
+PRIMARY KEY  (roomClassId,branchId),
+KEY expiresAt (expiresAt)
+) {$charset};";
+
+        $out['hotel_booking_intents'] = "CREATE TABLE " . self::table('hotel_booking_intents') . " (
+id bigint unsigned NOT NULL AUTO_INCREMENT,
+idempotencyKey varchar(191) NOT NULL,
+requestHash char(64) NOT NULL,
+state varchar(16) NOT NULL,
+orderUuid char(36) NULL,
+response longtext NULL,
+attempts int NOT NULL DEFAULT 0,
+lastError text NULL,
+createdAt datetime NOT NULL,
+updatedAt datetime NOT NULL,
+PRIMARY KEY  (id),
+UNIQUE KEY idempotencyKey (idempotencyKey),
+KEY state (state),
+KEY orderUuid (orderUuid)
+) {$charset};";
+
+        // eventId nhận giá trị từ `requestId` của webhook (document.md §11).
+        $out['hotel_webhook_events'] = "CREATE TABLE " . self::table('hotel_webhook_events') . " (
+eventId varchar(191) NOT NULL,
+eventType varchar(64) NOT NULL,
+payloadHash char(64) NOT NULL,
+payload longtext NOT NULL,
+receivedAt datetime NOT NULL,
+processedAt datetime NULL,
+processError text NULL,
+PRIMARY KEY  (eventId),
+KEY processedAt (processedAt),
+KEY receivedAt (receivedAt)
+) {$charset};";
+
+        // cursorValue: document.md §4 gọi là `cursor`, nhưng CURSOR là reserved word MySQL 8.
+        $out['hotel_sync_state'] = "CREATE TABLE " . self::table('hotel_sync_state') . " (
+resource varchar(64) NOT NULL,
+cursorValue varchar(191) NULL,
+lastSyncedAt datetime NULL,
+lastError text NULL,
+PRIMARY KEY  (resource)
+) {$charset};";
+
+        $out['hotel_booking_addons'] = "CREATE TABLE " . self::table('hotel_booking_addons') . " (
+id bigint unsigned NOT NULL AUTO_INCREMENT,
+orderUuid char(36) NOT NULL,
+productId bigint unsigned NOT NULL,
+quantity int NOT NULL,
+unitPrice {$money} NOT NULL,
+lineTotal {$money} NOT NULL,
+syncState varchar(32) NOT NULL,
+createdAt datetime NOT NULL,
+PRIMARY KEY  (id),
+UNIQUE KEY order_product (orderUuid,productId),
+KEY syncState (syncState)
+) {$charset};";
+
+        $out['hotel_plugin_order_discounts'] = "CREATE TABLE " . self::table('hotel_plugin_order_discounts') . " (
+id bigint unsigned NOT NULL AUTO_INCREMENT,
+orderUuid char(36) NOT NULL,
+ruleCode varchar(64) NOT NULL,
+amount {$money} NOT NULL,
+meta longtext NULL,
+createdAt datetime NOT NULL,
+PRIMARY KEY  (id),
+KEY orderUuid (orderUuid),
+KEY ruleCode (ruleCode)
+) {$charset};";
+
+        return $out;
+    }
+}

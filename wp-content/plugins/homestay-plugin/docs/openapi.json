@@ -1,0 +1,1464 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Homestay Plugin — Hotel Booking API",
+    "version": "1.1.0",
+    "description": "REST API backend cho frontend đặt phòng độc lập. Chi tiết diễn giải: docs/rest-api.md"
+  },
+  "servers": [
+    {
+      "url": "https://{host}/wp-json/hotel-booking/v1",
+      "variables": {
+        "host": {
+          "default": "example.com"
+        }
+      }
+    }
+  ],
+  "paths": {
+    "/branches": {
+      "get": {
+        "summary": "Danh sách chi nhánh",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BranchList"
+                }
+              }
+            }
+          },
+          "502": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/room-classes": {
+      "get": {
+        "summary": "Danh mục hạng phòng của một chi nhánh",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/branchId"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RoomClassList"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/availability": {
+      "get": {
+        "summary": "Tình trạng phòng theo khoảng thời gian",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/branchId"
+          },
+          {
+            "name": "counterType",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "enum": [
+                1,
+                2,
+                3
+              ]
+            }
+          },
+          {
+            "name": "checkInTime",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "checkOutTime",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AvailabilityList"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/products": {
+      "get": {
+        "summary": "Hàng hóa và dịch vụ mua thêm",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/branchId"
+          },
+          {
+            "name": "productTypes",
+            "in": "query",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "integer",
+                "enum": [
+                  2,
+                  3
+                ]
+              }
+            }
+          },
+          {
+            "name": "categoryId",
+            "in": "query",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "search",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProductList"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/quote": {
+      "post": {
+        "summary": "Báo giá server-side",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/QuoteRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QuoteResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          }
+        }
+      }
+    },
+    "/bookings": {
+      "post": {
+        "summary": "Tạo booking",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 191
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BookingRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Đã tạo hoặc phát lại kết quả cũ",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BookingResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "422": {
+            "$ref": "#/components/responses/Error"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error"
+          },
+          "502": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      },
+      "get": {
+        "summary": "Danh sách booking",
+        "parameters": [
+          {
+            "name": "branchId",
+            "in": "query",
+            "schema": {
+              "type": "integer"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "enum": [
+                1,
+                2,
+                3,
+                4
+              ]
+            }
+          },
+          {
+            "name": "createdFrom",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "createdTo",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "pageSize",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "maximum": 50,
+              "default": 20
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BookingList"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/bookings/{uuid}": {
+      "get": {
+        "summary": "Chi tiết booking",
+        "parameters": [
+          {
+            "name": "uuid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BookingDetail"
+                }
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/webhook": {
+      "post": {
+        "summary": "Nhận webhook KiotViet (frontend không gọi)",
+        "parameters": [
+          {
+            "name": "x-signature",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "x-timestamp",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Đã nhận"
+          },
+          "400": {
+            "$ref": "#/components/responses/Error"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "parameters": {
+      "branchId": {
+        "name": "branchId",
+        "in": "query",
+        "required": true,
+        "schema": {
+          "type": "integer",
+          "minimum": 1
+        }
+      }
+    },
+    "responses": {
+      "Error": {
+        "description": "Lỗi",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "Conflict": {
+        "description": "Xung đột",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ConflictError"
+            }
+          }
+        }
+      }
+    },
+    "schemas": {
+      "Error": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string"
+              },
+              "message": {
+                "type": "string"
+              },
+              "retryAfter": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "code",
+              "message"
+            ]
+          },
+          "message": {
+            "type": "string"
+          }
+        }
+      },
+      "ConflictError": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string",
+                "enum": [
+                  "BOOKING_CONFLICT",
+                  "IDEMPOTENCY_CONFLICT",
+                  "IDEMPOTENCY_IN_PROGRESS",
+                  "IDEMPOTENCY_UNRESOLVED"
+                ]
+              },
+              "message": {
+                "type": "string"
+              },
+              "conflicts": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/Conflict"
+                }
+              }
+            },
+            "required": [
+              "code",
+              "message"
+            ]
+          }
+        }
+      },
+      "Conflict": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "roomClass",
+              "product"
+            ]
+          },
+          "id": {
+            "type": "integer"
+          },
+          "productId": {
+            "type": "integer"
+          },
+          "requested": {
+            "type": "integer"
+          },
+          "available": {
+            "type": "integer"
+          },
+          "expectedVersion": {
+            "type": "integer"
+          },
+          "currentVersion": {
+            "type": "integer"
+          },
+          "reason": {
+            "type": "string",
+            "enum": [
+              "insufficient_quantity",
+              "version_changed",
+              "unavailable",
+              "not_found",
+              "not_allows_sale",
+              "price_unavailable"
+            ]
+          }
+        },
+        "required": [
+          "type",
+          "reason"
+        ]
+      },
+      "Branch": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          },
+          "code": {
+            "type": "string"
+          },
+          "address": {
+            "type": "string"
+          },
+          "isActive": {
+            "type": "boolean"
+          }
+        }
+      },
+      "BranchList": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "object",
+            "properties": {
+              "items": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/Branch"
+                }
+              }
+            }
+          }
+        }
+      },
+      "RoomClass": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "images": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "basePrice": {
+            "type": "number"
+          },
+          "productType": {
+            "type": "integer"
+          }
+        }
+      },
+      "RoomClassList": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "object",
+            "properties": {
+              "items": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/RoomClass"
+                }
+              }
+            }
+          }
+        }
+      },
+      "Promotion": {
+        "type": [
+          "object",
+          "null"
+        ],
+        "properties": {
+          "ruleCode": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "amount": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "percent": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "appliesTo": {},
+          "expiresAt": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "Availability": {
+        "type": "object",
+        "properties": {
+          "roomClassId": {
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          },
+          "images": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "availableQuantity": {
+            "type": "integer"
+          },
+          "price": {
+            "type": "number"
+          },
+          "version": {
+            "type": "integer"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "available",
+              "booked",
+              "unavailable"
+            ]
+          },
+          "promotion": {
+            "$ref": "#/components/schemas/Promotion"
+          }
+        }
+      },
+      "AvailabilityList": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "object",
+            "properties": {
+              "items": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/Availability"
+                }
+              }
+            }
+          }
+        }
+      },
+      "Product": {
+        "type": "object",
+        "properties": {
+          "productId": {
+            "type": "integer"
+          },
+          "code": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "unit": {
+            "type": "string"
+          },
+          "images": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "price": {
+            "type": "number"
+          },
+          "available": {
+            "type": "boolean"
+          },
+          "productType": {
+            "type": "integer"
+          }
+        }
+      },
+      "ProductList": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "object",
+            "properties": {
+              "items": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/Product"
+                }
+              }
+            }
+          }
+        }
+      },
+      "RoomClassSelection": {
+        "type": "object",
+        "required": [
+          "id",
+          "quantity"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "quantity": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "note": {
+            "type": "string"
+          }
+        },
+        "description": "Chi nhan id/quantity/note. price va version do server lay lai tu KiotViet."
+      },
+      "AddonSelection": {
+        "type": "object",
+        "required": [
+          "productId",
+          "quantity"
+        ],
+        "properties": {
+          "productId": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "quantity": {
+            "type": "integer",
+            "minimum": 1
+          }
+        }
+      },
+      "Payment": {
+        "type": "object",
+        "required": [
+          "method",
+          "amount"
+        ],
+        "properties": {
+          "method": {
+            "type": "string",
+            "enum": [
+              "cash",
+              "card",
+              "transfer"
+            ]
+          },
+          "amount": {
+            "type": "number",
+            "minimum": 0
+          }
+        }
+      },
+      "QuoteRequest": {
+        "type": "object",
+        "required": [
+          "branchId",
+          "counterType",
+          "checkInTime",
+          "checkOutTime",
+          "roomClasses"
+        ],
+        "properties": {
+          "branchId": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "counterType": {
+            "type": "integer",
+            "enum": [
+              1,
+              2,
+              3
+            ]
+          },
+          "checkInTime": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "checkOutTime": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "roomClasses": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "$ref": "#/components/schemas/RoomClassSelection"
+            }
+          },
+          "addonItems": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AddonSelection"
+            }
+          }
+        }
+      },
+      "QuoteLine": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "roomClass",
+              "addon"
+            ]
+          },
+          "id": {
+            "type": "integer"
+          },
+          "productId": {
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          },
+          "quantity": {
+            "type": "integer"
+          },
+          "unitPrice": {
+            "type": "number"
+          },
+          "lineTotal": {
+            "type": "number"
+          }
+        }
+      },
+      "QuoteResponse": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "object",
+            "properties": {
+              "roomSubtotal": {
+                "type": "number"
+              },
+              "addonSubtotal": {
+                "type": "number"
+              },
+              "promotionDiscount": {
+                "type": "number"
+              },
+              "total": {
+                "type": "number"
+              },
+              "lines": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/QuoteLine"
+                }
+              },
+              "expiresAt": {
+                "type": "string",
+                "format": "date-time"
+              }
+            }
+          }
+        }
+      },
+      "BookingRequest": {
+        "type": "object",
+        "required": [
+          "customerName",
+          "phone",
+          "branchId",
+          "counterType",
+          "checkInTime",
+          "checkOutTime",
+          "roomClasses"
+        ],
+        "properties": {
+          "branchId": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "counterType": {
+            "type": "integer",
+            "enum": [
+              1,
+              2,
+              3
+            ]
+          },
+          "checkInTime": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "checkOutTime": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "roomClasses": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "$ref": "#/components/schemas/RoomClassSelection"
+            }
+          },
+          "addonItems": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AddonSelection"
+            }
+          },
+          "customerName": {
+            "type": "string",
+            "minLength": 1
+          },
+          "phone": {
+            "type": "string",
+            "pattern": "^[0-9+() .-]{7,25}$"
+          },
+          "email": {
+            "type": "string",
+            "format": "email"
+          },
+          "adultQuantity": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "childQuantity": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "note": {
+            "type": "string"
+          },
+          "payment": {
+            "$ref": "#/components/schemas/Payment"
+          }
+        }
+      },
+      "BookingResponse": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "object",
+            "properties": {
+              "order": {
+                "type": "object",
+                "properties": {
+                  "uuid": {
+                    "type": "string"
+                  },
+                  "code": {
+                    "type": "string"
+                  },
+                  "status": {
+                    "type": "integer",
+                    "enum": [
+                      1,
+                      2,
+                      3,
+                      4
+                    ]
+                  }
+                }
+              },
+              "pricing": {
+                "type": "object",
+                "properties": {
+                  "roomSubtotal": {
+                    "type": "number"
+                  },
+                  "addonSubtotal": {
+                    "type": "number"
+                  },
+                  "promotionDiscount": {
+                    "type": "number"
+                  },
+                  "total": {
+                    "type": "number"
+                  },
+                  "totalPayment": {
+                    "type": "number"
+                  }
+                }
+              },
+              "addonSyncState": {
+                "type": "string",
+                "enum": [
+                  "pending_contract",
+                  "synced"
+                ],
+                "description": "pending_contract nghia la addon CHUA nam trong Order KiotViet."
+              },
+              "createdAt": {
+                "type": "string",
+                "format": "date-time"
+              }
+            }
+          }
+        }
+      },
+      "Pricing": {
+        "type": "object",
+        "properties": {
+          "subTotal": {
+            "type": "number"
+          },
+          "discount": {
+            "type": "number"
+          },
+          "discountValue": {
+            "type": "number"
+          },
+          "surcharge": {
+            "type": "number"
+          },
+          "total": {
+            "type": "number"
+          },
+          "totalPayment": {
+            "type": "number"
+          }
+        }
+      },
+      "BookingSummary": {
+        "type": "object",
+        "properties": {
+          "uuid": {
+            "type": "string"
+          },
+          "code": {
+            "type": "string"
+          },
+          "branchId": {
+            "type": "integer"
+          },
+          "status": {
+            "type": "integer",
+            "enum": [
+              1,
+              2,
+              3,
+              4
+            ]
+          },
+          "statusText": {
+            "type": "string",
+            "enum": [
+              "booked",
+              "completed",
+              "cancelled",
+              "unconfirmed",
+              "unknown"
+            ]
+          },
+          "purchaseDate": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "createdDate": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "modifiedDate": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "saleChannelId": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "adultQuantity": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "childQuantity": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "pricing": {
+            "$ref": "#/components/schemas/Pricing"
+          }
+        }
+      },
+      "OrderDetailLine": {
+        "type": "object",
+        "properties": {
+          "uuid": {
+            "type": "string"
+          },
+          "productId": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "roomId": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "roomName": {
+            "type": "string"
+          },
+          "quantity": {
+            "type": "number"
+          },
+          "price": {
+            "type": "number"
+          },
+          "basePrice": {
+            "type": "number"
+          },
+          "discount": {
+            "type": "number"
+          },
+          "subTotal": {
+            "type": "number"
+          },
+          "checkInTime": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "checkOutTime": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "status": {
+            "type": "integer",
+            "enum": [
+              1,
+              2,
+              3,
+              4,
+              5
+            ]
+          },
+          "statusText": {
+            "type": "string",
+            "enum": [
+              "booked",
+              "checked_in",
+              "checked_out",
+              "cancelled",
+              "unconfirmed",
+              "unknown"
+            ]
+          },
+          "productType": {
+            "type": "integer",
+            "enum": [
+              2,
+              3,
+              6,
+              7
+            ]
+          },
+          "productTypeText": {
+            "type": "string",
+            "enum": [
+              "goods",
+              "service",
+              "room_class",
+              "extra_fee",
+              "unknown"
+            ]
+          },
+          "counterType": {
+            "type": "integer",
+            "enum": [
+              1,
+              2,
+              3,
+              4
+            ]
+          },
+          "counterTypeText": {
+            "type": "string",
+            "enum": [
+              "hour",
+              "day",
+              "night",
+              "month",
+              "unknown"
+            ]
+          },
+          "parentUuid": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "extraFeeId": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        }
+      },
+      "AddonLine": {
+        "type": "object",
+        "properties": {
+          "productId": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "quantity": {
+            "type": "integer"
+          },
+          "unitPrice": {
+            "type": "number"
+          },
+          "lineTotal": {
+            "type": "number"
+          },
+          "syncState": {
+            "type": "string",
+            "enum": [
+              "pending_contract",
+              "synced"
+            ]
+          }
+        }
+      },
+      "Attachment": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "attachmentUrl": {
+            "type": "string"
+          },
+          "fileName": {
+            "type": "string"
+          },
+          "createdDate": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "BookingDetail": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "object",
+            "properties": {
+              "booking": {
+                "type": "object",
+                "properties": {
+                  "uuid": {
+                    "type": "string"
+                  },
+                  "code": {
+                    "type": "string"
+                  },
+                  "branchId": {
+                    "type": "integer"
+                  },
+                  "status": {
+                    "type": "integer",
+                    "enum": [
+                      1,
+                      2,
+                      3,
+                      4
+                    ]
+                  },
+                  "statusText": {
+                    "type": "string",
+                    "enum": [
+                      "booked",
+                      "completed",
+                      "cancelled",
+                      "unconfirmed",
+                      "unknown"
+                    ]
+                  },
+                  "purchaseDate": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "createdDate": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "modifiedDate": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "saleChannelId": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ]
+                  },
+                  "adultQuantity": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ]
+                  },
+                  "childQuantity": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ]
+                  },
+                  "pricing": {
+                    "$ref": "#/components/schemas/Pricing"
+                  },
+                  "isCompletedPayment": {
+                    "type": [
+                      "boolean",
+                      "null"
+                    ]
+                  },
+                  "historyNote": {
+                    "type": "string"
+                  },
+                  "details": {
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/components/schemas/OrderDetailLine"
+                    }
+                  },
+                  "attachments": {
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/components/schemas/Attachment"
+                    }
+                  },
+                  "addonLines": {
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/components/schemas/AddonLine"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "BookingList": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "object",
+            "properties": {
+              "items": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/BookingSummary"
+                }
+              },
+              "pagination": {
+                "type": "object",
+                "properties": {
+                  "pageSize": {
+                    "type": "integer"
+                  },
+                  "nextCursor": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}
