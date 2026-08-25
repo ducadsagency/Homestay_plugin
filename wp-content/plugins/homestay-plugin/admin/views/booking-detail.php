@@ -39,9 +39,7 @@ $booking = $context['booking'];
             <?php wp_nonce_field($context['resyncAction']); ?>
             <?php submit_button(__('Thử đọc từ KiotViet', 'homestay-plugin'), 'primary', 'submit', false); ?>
         </form>
-    </div>
-    <?php return; ?>
-    <?php endif; ?>
+    <?php else : ?>
 
     <div class="hb-summary">
         <div class="hb-card">
@@ -202,4 +200,5 @@ $booking = $context['booking'];
             <?php esc_html_e('Tải lại đặt phòng này từ KiotViet và cập nhật bản sao. Không thay đổi gì trên KiotViet — muốn sửa hoặc huỷ đặt phòng thì thao tác trực tiếp trên KiotViet.', 'homestay-plugin'); ?>
         </p>
     </form>
+    <?php endif; ?>
 </div>
