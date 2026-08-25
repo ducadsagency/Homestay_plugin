@@ -2,6 +2,21 @@
 
 > Tài liệu này thay thế các kế hoạch UI trước đó. Phase hiện tại chỉ hoàn thiện backend/plugin để frontend độc lập gọi REST API; không tạo HTML, CSS, JavaScript, shortcode giao diện hay trang WordPress.
 
+# Xây dựng đúng theo cấu trúc của plugin workpress thường dùng 
+
+wp-content/
+└── plugins/
+    └── my-plugin/
+        ├── my-plugin.php
+        ├── includes/
+        │   └── functions.php
+        ├── admin/
+        │   └── settings.php
+        ├── public/
+        │   ├── css/
+        │   └── js/
+        └── assets/
+
 **Mục tiêu:** Xây dựng các API, dữ liệu mirror và business logic ổn định tại wp-content/plugins/homestay-plugin/ để frontend có thể tự dựng danh sách chi nhánh, phòng/hạng phòng, giá, trạng thái, menu, cart và trang xác nhận mà không sửa core backend.
 
 **Luồng đích**
@@ -168,23 +183,7 @@ Webhook xác minh:
 
 ## 8. Cấu trúc backend
 
-| File | Trách nhiệm |
-| --- | --- |
-| homestay-plugin.php | constants, load classes, activation/deactivation |
-| includes/class-hotel-booking-plugin.php | routes, hooks, dependency wiring |
-| includes/class-hotel-booking-api.php | HTTP KiotViet, endpoint allow-list, lỗi sạch |
-| includes/class-hotel-booking-catalog.php (tạo) | DTO Branch/Room Class/Product/Pricebook/availability |
-| includes/class-hotel-booking-cart.php | context invariant và aggregate room/addon selection |
-| includes/class-hotel-booking-booking-request.php | parse/validate public request |
-| includes/class-hotel-booking-quote-service.php (tạo) | revalidate và tính các totals |
-| includes/class-hotel-booking-order-builder.php | build payload POST /public/order |
-| includes/class-hotel-booking-repository.php (tạo) | dbDelta, upsert, idempotency, cache |
-| includes/class-hotel-booking-sync.php (tạo) | background sync và cache invalidation |
-| includes/class-hotel-booking-webhook.php | HMAC/timestamp/dedupe |
-| includes/class-hotel-booking-admin.php (tạo) | API setting và sync read-only |
-| tests/unit/*.php (tạo) | unit/contract test backend |
 
-Không sửa assets/calendar.js, assets/calendar.css và không thêm view/shortcode/UI trong phase này.
 
 ## 9. Task triển khai theo TDD
 
