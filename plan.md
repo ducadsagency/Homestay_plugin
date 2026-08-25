@@ -4498,3 +4498,17 @@ WordPress. Đánh đổi: ai có uuid là xem được booking đó — đã ghi
 là dữ liệu vận hành (thuộc Task 6 "read API"), còn khách hàng chỉ cần route chi tiết. Nếu
 frontend của bạn thật sự cần gọi danh sách mà không đăng nhập, cần chốt lại cơ chế xác thực
 riêng chứ không mở lại thành public.
+
+### Chốt thêm (2026-08-25, sau rà soát bảo mật)
+
+| # | Quyết định | Hệ quả |
+| --- | --- | --- |
+| Q9 | **Khách đặt phòng được khi chưa đăng nhập** | Không phải sửa gì: bản vá `c1346c0` chỉ siết `GET /bookings` (danh sách, dữ liệu vận hành). Toàn bộ luồng khách — catalog, availability, quote, `POST /bookings`, `GET /bookings/{uuid}` — vẫn công khai như thiết kế ban đầu |
+| Q6 | **Bỏ qua dựng môi trường và chạy test** | 59 test case và `bin/verify-zero-rename.php` giữ nguyên trong repo nhưng **chưa từng chạy**. Mọi báo cáo hoàn thành từ đây trở đi đều là *chưa verify bằng thực thi* |
+
+**Q7 trở thành việc chặn thực tế của Q9.** CORS allow-list mặc định rỗng nên frontend ở
+tên miền khác sẽ bị trình duyệt chặn toàn bộ, kể cả bước tạo booking. Đã thêm cảnh báo
+trên trang cấu hình khi danh sách còn rỗng. Chỉ cần điền domain frontend là xong.
+
+Chỉ còn Q4 (phạm vi overlap check của `db.md §20`) chưa chốt — chưa chặn việc gì, vì
+`find_overlaps()` đã có sẵn và hiện không được gắn vào luồng tạo booking.

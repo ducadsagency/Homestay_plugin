@@ -32,6 +32,12 @@ defined('ABSPATH') || exit;
         </div>
     <?php endif; ?>
 
+    <?php if ($context['corsOrigins'] === '') : ?>
+        <div class="notice notice-warning">
+            <p><?php esc_html_e('Chưa khai báo origin frontend. Khách chưa đăng nhập vẫn đặt phòng được, nhưng nếu frontend nằm ở tên miền khác thì trình duyệt sẽ chặn toàn bộ request — kể cả bước tạo booking. Điền domain ở mục bên dưới.', 'homestay-plugin'); ?></p>
+        </div>
+    <?php endif; ?>
+
     <?php if (!$context['hasActionScheduler']) : ?>
         <div class="notice notice-warning">
             <p><?php esc_html_e('Không tìm thấy Action Scheduler. Plugin đang dùng WP-Cron làm phương án dự phòng; hàng đợi có thể chậm trên site ít truy cập.', 'homestay-plugin'); ?></p>
