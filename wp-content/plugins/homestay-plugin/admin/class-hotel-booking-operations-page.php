@@ -50,6 +50,7 @@ final class Hotel_Booking_Operations_Page {
             'lastError' => Hotel_Booking_Logger::last_error(),
             'hasActionScheduler' => function_exists('as_enqueue_async_action'),
             'isConfigured' => Hotel_Booking_Settings::is_configured(),
+            'saleChannels' => Hotel_Booking_Sale_Channel_Repository::make()->all(),
             'syncAction' => self::ACTION_SYNC,
         ];
         require HOTEL_BOOKING_DIR . 'admin/views/operations.php';

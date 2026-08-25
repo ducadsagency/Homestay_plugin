@@ -99,3 +99,20 @@
         margin: 8px 0 2px;
     }
 }
+
+/* Dòng chi tiết con (phụ phí gắn với một dòng phòng) thụt vào để thấy quan hệ cha - con. */
+.hotel-booking-admin .hb-child-line td:first-child {
+    padding-left: 28px;
+    position: relative;
+}
+
+.hotel-booking-admin .hb-child-line td:first-child::before {
+    content: "↳";
+    position: absolute;
+    left: 12px;
+    color: #8c8f94;
+}
+
+.hotel-booking-admin .hb-child-line td {
+    color: #50575e;
+}

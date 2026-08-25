@@ -98,6 +98,38 @@ defined('ABSPATH') || exit;
         </table>
     <?php endif; ?>
 
+    <h2><?php esc_html_e('Kênh bán', 'homestay-plugin'); ?></h2>
+    <?php if ($context['saleChannels'] === []) : ?>
+        <p><?php esc_html_e('Chưa có kênh bán nào. Bấm đồng bộ ngay để đọc từ KiotViet.', 'homestay-plugin'); ?></p>
+    <?php else : ?>
+        <table class="wp-list-table widefat fixed striped">
+            <thead>
+                <tr>
+                    <th style="width:80px"><?php esc_html_e('Id', 'homestay-plugin'); ?></th>
+                    <th><?php esc_html_e('Tên', 'homestay-plugin'); ?></th>
+                    <th style="width:120px"><?php esc_html_e('Hoạt động', 'homestay-plugin'); ?></th>
+                    <th><?php esc_html_e('Mô tả', 'homestay-plugin'); ?></th>
+                    <th style="width:180px"><?php esc_html_e('Ngày tạo', 'homestay-plugin'); ?></th>
+                </tr>
+            </thead>
+            <tbody>
+            <?php foreach ($context['saleChannels'] as $channel) : ?>
+                <tr>
+                    <td><?php echo esc_html((string) $channel['id']); ?></td>
+                    <td><strong><?php echo esc_html((string) ($channel['name'] ?? '')); ?></strong></td>
+                    <td>
+                        <?php echo empty($channel['isActive'])
+                            ? esc_html__('Không', 'homestay-plugin')
+                            : esc_html__('Có', 'homestay-plugin'); ?>
+                    </td>
+                    <td><?php echo esc_html((string) ($channel['Description'] ?? '')); ?></td>
+                    <td><?php echo esc_html((string) ($channel['createdDate'] ?? '—')); ?></td>
+                </tr>
+            <?php endforeach; ?>
+            </tbody>
+        </table>
+    <?php endif; ?>
+
     <?php if ($context['lastError'] !== null) : ?>
         <h2><?php esc_html_e('Lỗi gần nhất', 'homestay-plugin'); ?></h2>
         <p>
