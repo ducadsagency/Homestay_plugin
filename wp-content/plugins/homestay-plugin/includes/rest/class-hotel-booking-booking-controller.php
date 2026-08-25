@@ -39,7 +39,8 @@ final class Hotel_Booking_Booking_Controller extends Hotel_Booking_Rest_Controll
             ],
             [
                 'methods' => WP_REST_Server::READABLE,
-                'permission_callback' => '__return_true',
+                // KHÔNG public: xem giải thích ở can_list_bookings().
+                'permission_callback' => [$this, 'can_list_bookings'],
                 'callback' => [$this, 'list_bookings'],
                 'args' => [
                     'branchId' => self::arg_branch_id(false),
@@ -57,11 +58,36 @@ final class Hotel_Booking_Booking_Controller extends Hotel_Booking_Rest_Controll
             ],
         ]);
 
-        register_rest_route(self::REST_NAMESPACE, '/bookings/(?P<uuid>[A-Za-z0-9-]{8,64})', [
+        // Chỉ nhận đúng định dạng GUID. Mẫu cũ [A-Za-z0-9-]{8,64} cho phép cả mã ngắn 8
+        // ký tự — tức là có thể dò được, trong khi cả cơ chế bảo vệ của route này nằm ở
+        // chỗ uuid không đoán nổi.
+        register_rest_route(self::REST_NAMESPACE, '/bookings/(?P<uuid>[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})', [
             'methods' => WP_REST_Server::READABLE,
             'permission_callback' => '__return_true',
             'callback' => [$this, 'get_booking'],
         ]);
+    }
+
+    /**
+     * Quyền gọi GET /bookings (danh sách).
+     *
+     * Route này trả về TOÀN BỘ booking của khách sạn: uuid, mã đặt phòng, thời gian lưu
+     * trú, tổng tiền và công suất phòng. Để public thì bất kỳ ai cũng liệt kê được doanh
+     * thu và tình trạng lấp phòng, đồng thời thu sẵn uuid để tra tiếp sang route chi tiết.
+     * Đây là dữ liệu vận hành, không phải dữ liệu khách hàng tự xem.
+     *
+     * Khách hàng xem booking của chính mình qua GET /bookings/{uuid} — uuid là GUID do
+     * KiotViet cấp, trả về đúng một lần khi tạo booking, nên đóng vai trò capability
+     * token cho riêng người đặt.
+     *
+     * Site cần hành vi khác (ví dụ frontend vận hành dùng application password với
+     * capability riêng) thì lọc lại quyết định này.
+     */
+    public function can_list_bookings(): bool {
+        /**
+         * @param bool $allowed Mặc định chỉ cho người có quyền quản trị.
+         */
+        return (bool) apply_filters('hotel_booking_can_list_bookings', current_user_can('manage_options'));
     }
 
     public function create_booking(WP_REST_Request $request): WP_REST_Response {

@@ -256,7 +256,7 @@
         }
       },
       "get": {
-        "summary": "Danh sách booking",
+        "summary": "Danh sách booking (cần xác thực)",
         "parameters": [
           {
             "name": "branchId",
@@ -321,8 +321,20 @@
                 }
               }
             }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error"
           }
-        }
+        },
+        "description": "Trả về toàn bộ booking của khách sạn nên yêu cầu người dùng WordPress có quyền manage_options. Khách hàng dùng GET /bookings/{uuid} thay cho route này.",
+        "security": [
+          {
+            "cookieAuth": []
+          },
+          {
+            "basicAuth": []
+          }
+        ]
       }
     },
     "/bookings/{uuid}": {
@@ -334,7 +346,8 @@
             "in": "path",
             "required": true,
             "schema": {
-              "type": "string"
+              "type": "string",
+              "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
             }
           }
         ],
@@ -352,7 +365,8 @@
           "404": {
             "$ref": "#/components/responses/Error"
           }
-        }
+        },
+        "description": "Công khai. uuid là GUID do KiotViet cấp và chỉ được trả về một lần khi tạo booking, đóng vai trò capability token cho người đặt."
       }
     },
     "/webhook": {
@@ -1458,6 +1472,19 @@
             }
           }
         }
+      }
+    },
+    "securitySchemes": {
+      "cookieAuth": {
+        "type": "apiKey",
+        "in": "cookie",
+        "name": "wordpress_logged_in",
+        "description": "Cookie đăng nhập WordPress, kèm header X-WP-Nonce."
+      },
+      "basicAuth": {
+        "type": "http",
+        "scheme": "basic",
+        "description": "WordPress application password."
       }
     }
   }

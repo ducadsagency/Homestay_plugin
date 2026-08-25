@@ -32,6 +32,7 @@ Lỗi:
 | `KIOTVIET_REJECTED` | 422 | KiotViet từ chối yêu cầu |
 | `RATE_LIMITED` | 429 | Vượt hạn mức |
 | `NOT_FOUND` | 404 | Không có booking tương ứng |
+| `rest_forbidden` | 401 / 403 | Gọi `GET /bookings` mà chưa xác thực |
 | `KIOTVIET_UNAVAILABLE` | 502 | Không gọi được KiotViet |
 | `INTERNAL_ERROR` | 500 | Lỗi không mong đợi |
 
@@ -241,6 +242,11 @@ Không bao giờ sinh key mới để "thử lại cho nhanh" — làm vậy có
 
 ## GET /bookings/{uuid}
 
+Công khai, nhưng `uuid` phải đúng định dạng GUID (`8-4-4-4-12` ký tự hex). Đây là
+capability token: KiotViet cấp uuid khi tạo booking và plugin chỉ trả nó về đúng một lần
+trong response `POST /bookings`, nên chỉ người đặt mới có. Không được đăng uuid ở nơi
+công khai — ai có uuid là xem được booking đó.
+
 ```json
 { "data": { "booking": {
   "uuid": "…", "code": "DP0001", "branchId": 1,
@@ -284,6 +290,18 @@ mirror, không dùng khi tạo booking).
 `details` cho tới khi webhook hoặc worker chạy xong.
 
 ## GET /bookings
+
+**Cần xác thực.** Route này trả về toàn bộ booking của khách sạn nên mặc định chỉ mở cho
+người dùng WordPress có quyền `manage_options` (dùng cookie + nonce, hoặc application
+password). Gọi không xác thực trả HTTP 401.
+
+Khách hàng **không** dùng route này — họ xem booking của mình qua `GET /bookings/{uuid}`.
+
+Site cần cấp quyền khác thì lọc `hotel_booking_can_list_bookings`:
+
+```php
+add_filter('hotel_booking_can_list_bookings', fn() => current_user_can('edit_shop_orders'));
+```
 
 | Tham số | Ghi chú |
 | --- | --- |

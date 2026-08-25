@@ -4476,3 +4476,25 @@ phương dạng `Y-m-d H:i:s`, không offset). Còn lại Q4 (phạm vi overlap 
 > Gợi ý dọn dẹp: phần tài liệu API dán trong file này giờ đã có bản riêng ở
 > `wp-content/plugins/homestay-plugin/docs/kiotviet/api-docs.txt`, có thể xoá khỏi `plan.md`
 > để file quay lại đúng vai trò một bản kế hoạch.
+
+### Sửa lỗ hổng phân quyền (rà soát bảo mật sau commit đầu)
+
+`GET /bookings` bị để `permission_callback => '__return_true'` — bất kỳ ai cũng liệt kê
+được **toàn bộ** booking của khách sạn: uuid, mã đặt phòng, thời gian lưu trú, tổng tiền,
+số khách. Vừa lộ doanh thu và công suất phòng, vừa cấp sẵn uuid để tra tiếp sang route
+chi tiết. Đây là lỗi tôi để lọt khi bê nguyên `permission_callback` public từ bản cũ sang.
+
+| Thay đổi | Trước | Sau |
+| --- | --- | --- |
+| `GET /bookings` | public | Yêu cầu `manage_options`, lọc lại được qua `hotel_booking_can_list_bookings` |
+| Regex `GET /bookings/{uuid}` | `[A-Za-z0-9-]{8,64}` — cho phép mã 8 ký tự đoán được | Bắt buộc đúng GUID `8-4-4-4-12` |
+
+`GET /bookings/{uuid}` vẫn để công khai **có chủ đích**: uuid là GUID do KiotViet cấp và
+chỉ trả về đúng một lần trong response `POST /bookings`, nên đóng vai trò capability token
+của riêng người đặt. Đây là cách duy nhất để khách xem lại booking mà không phải đăng nhập
+WordPress. Đánh đổi: ai có uuid là xem được booking đó — đã ghi rõ trong `docs/rest-api.md`.
+
+`document.md §5` không nói gì về xác thực cho nhóm route booking. Tôi diễn giải: danh sách
+là dữ liệu vận hành (thuộc Task 6 "read API"), còn khách hàng chỉ cần route chi tiết. Nếu
+frontend của bạn thật sự cần gọi danh sách mà không đăng nhập, cần chốt lại cơ chế xác thực
+riêng chứ không mở lại thành public.
