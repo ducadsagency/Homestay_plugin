@@ -2,8 +2,8 @@
 /**
  * Điểm nối hook của plugin. CHỈ wiring, không chứa business logic.
  *
- * Phase hiện tại là backend-only: không đăng ký shortcode, không enqueue CSS/JS và
- * không tạo trang WordPress nào (document.md phần mở đầu và §10).
+ * Phase backend không có giao diện. Từ phase giao diện (docs/phases/README.md) plugin
+ * đăng ký thêm shortcode demo và màn hình quản trị; tài nguyên tĩnh chỉ nạp đúng nơi cần.
  */
 defined('ABSPATH') || exit;
 
@@ -21,6 +21,8 @@ final class Hotel_Booking_Plugin {
 
         Hotel_Booking_Cors::register();
         Hotel_Booking_Scheduler::register();
+        // Shortcode demo: chỉ nạp CSS/JS khi thực sự có mặt trên trang.
+        Hotel_Booking_Shortcode::instance()->register();
 
         if (is_admin()) {
             Hotel_Booking_Admin::instance()->register();

@@ -98,6 +98,15 @@ defined('ABSPATH') || exit;
         <code><?php echo esc_html($context['webhookUrl']); ?></code>
     </p>
 
+    <h2><?php esc_html_e('Giao diện đặt phòng thử', 'homestay-plugin'); ?></h2>
+    <p>
+        <?php esc_html_e('Dán shortcode sau vào một trang bất kỳ để có giao diện đặt phòng dành cho khách:', 'homestay-plugin'); ?>
+        <code><?php echo esc_html($context['demoShortcode']); ?></code>
+    </p>
+    <p class="description">
+        <?php esc_html_e('Đây là bản demo dùng để nghiệm thu API, không phải giao diện bán hàng hoàn chỉnh. Nó gọi đúng những route công khai mà một frontend độc lập sẽ dùng.', 'homestay-plugin'); ?>
+    </p>
+
     <?php if ($context['lastError'] !== null) : ?>
         <h3><?php esc_html_e('Lỗi gần nhất', 'homestay-plugin'); ?></h3>
         <p>

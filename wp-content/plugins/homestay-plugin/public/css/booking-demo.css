@@ -1,0 +1,361 @@
+/*
+ * Giao diện demo đặt phòng.
+ *
+ * Nguyên tắc: tự chứa, không phụ thuộc framework, không ghi đè style của theme ngoài
+ * phạm vi .hb-demo. Mọi màu sắc khai báo qua biến để theme khác dễ chỉnh lại.
+ */
+
+.hb-demo {
+    --hb-gap: 16px;
+    --hb-radius: 10px;
+    --hb-border: #d7dbe0;
+    --hb-muted: #5f6b76;
+    --hb-accent: #1f5f8b;
+    --hb-accent-contrast: #ffffff;
+    --hb-ok: #17694a;
+    --hb-ok-bg: #e8f6ef;
+    --hb-warn: #7a5b00;
+    --hb-warn-bg: #fdf6e3;
+    --hb-err: #8a2424;
+    --hb-err-bg: #fceceb;
+    --hb-surface: #ffffff;
+
+    max-width: 960px;
+    margin: 0 auto;
+    color: inherit;
+    font-size: 16px;
+    line-height: 1.55;
+}
+
+.hb-demo *,
+.hb-demo *::before,
+.hb-demo *::after {
+    box-sizing: border-box;
+}
+
+.hb-demo__title {
+    margin: 0 0 var(--hb-gap);
+}
+
+/* ---- Thanh bước ---- */
+
+.hb-demo__steps {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    list-style: none;
+    margin: 0 0 var(--hb-gap);
+    padding: 0;
+    counter-reset: hb-step;
+}
+
+.hb-demo__step {
+    counter-increment: hb-step;
+    flex: 1 1 120px;
+    padding: 8px 10px;
+    border: 1px solid var(--hb-border);
+    border-radius: var(--hb-radius);
+    font-size: 14px;
+    color: var(--hb-muted);
+    background: var(--hb-surface);
+    text-align: center;
+}
+
+.hb-demo__step::before {
+    content: counter(hb-step) ". ";
+    font-variant-numeric: tabular-nums;
+}
+
+.hb-demo__step.is-current {
+    border-color: var(--hb-accent);
+    color: var(--hb-accent);
+    font-weight: 600;
+}
+
+.hb-demo__step.is-done {
+    border-color: var(--hb-ok);
+    background: var(--hb-ok-bg);
+    color: var(--hb-ok);
+}
+
+/* ---- Thông báo ---- */
+
+.hb-demo__alert,
+.hb-demo__notice {
+    padding: 10px 14px;
+    border-radius: var(--hb-radius);
+    border: 1px solid var(--hb-err);
+    background: var(--hb-err-bg);
+    color: var(--hb-err);
+    margin-bottom: var(--hb-gap);
+}
+
+.hb-demo__notice--warning {
+    border-color: var(--hb-warn);
+    background: var(--hb-warn-bg);
+    color: var(--hb-warn);
+}
+
+.hb-demo__notice--info {
+    border-color: var(--hb-border);
+    background: var(--hb-surface);
+    color: var(--hb-muted);
+}
+
+/* ---- Bảng nhập ---- */
+
+.hb-demo__grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+    gap: var(--hb-gap);
+}
+
+.hb-demo__field {
+    margin: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.hb-demo__field label {
+    font-size: 14px;
+    color: var(--hb-muted);
+}
+
+.hb-demo__field input,
+.hb-demo__field select,
+.hb-demo__field textarea {
+    width: 100%;
+    padding: 8px 10px;
+    border: 1px solid var(--hb-border);
+    border-radius: 6px;
+    background: var(--hb-surface);
+    font: inherit;
+    color: inherit;
+}
+
+.hb-demo__field input:focus-visible,
+.hb-demo__field select:focus-visible,
+.hb-demo__button:focus-visible {
+    outline: 2px solid var(--hb-accent);
+    outline-offset: 2px;
+}
+
+.hb-demo__hint {
+    font-size: 13px;
+    color: var(--hb-muted);
+}
+
+/* ---- Nút ---- */
+
+.hb-demo__actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin: var(--hb-gap) 0 0;
+}
+
+.hb-demo__button {
+    appearance: none;
+    border: 1px solid var(--hb-accent);
+    background: var(--hb-accent);
+    color: var(--hb-accent-contrast);
+    padding: 10px 18px;
+    border-radius: 999px;
+    font: inherit;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.hb-demo__button:hover:not(:disabled) {
+    filter: brightness(1.08);
+}
+
+.hb-demo__button:disabled {
+    opacity: .55;
+    cursor: not-allowed;
+}
+
+.hb-demo__button--ghost {
+    background: transparent;
+    color: var(--hb-accent);
+}
+
+/* ---- Danh sách phòng ---- */
+
+.hb-demo__rooms {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+    gap: var(--hb-gap);
+    margin: var(--hb-gap) 0 0;
+    padding: 0;
+    list-style: none;
+}
+
+.hb-room {
+    border: 1px solid var(--hb-border);
+    border-radius: var(--hb-radius);
+    background: var(--hb-surface);
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+}
+
+.hb-room--unavailable {
+    opacity: .6;
+}
+
+.hb-room__media {
+    aspect-ratio: 4 / 3;
+    background: #eef1f4;
+    overflow: hidden;
+}
+
+.hb-room__media img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+}
+
+.hb-room__body {
+    padding: 12px 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    flex: 1;
+}
+
+.hb-room__name {
+    margin: 0;
+    font-size: 17px;
+}
+
+.hb-room__price {
+    font-size: 18px;
+    font-weight: 700;
+}
+
+.hb-room__meta {
+    font-size: 13px;
+    color: var(--hb-muted);
+}
+
+.hb-badge {
+    display: inline-block;
+    padding: 2px 10px;
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: 600;
+    border: 1px solid transparent;
+    align-self: flex-start;
+}
+
+.hb-badge--available {
+    background: var(--hb-ok-bg);
+    border-color: var(--hb-ok);
+    color: var(--hb-ok);
+}
+
+.hb-badge--booked,
+.hb-badge--unavailable {
+    background: var(--hb-warn-bg);
+    border-color: var(--hb-warn);
+    color: var(--hb-warn);
+}
+
+.hb-room__qty {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-top: auto;
+}
+
+.hb-room__qty input {
+    width: 5em;
+    padding: 6px 8px;
+    border: 1px solid var(--hb-border);
+    border-radius: 6px;
+    font: inherit;
+}
+
+/* ---- Tóm tắt ---- */
+
+.hb-demo__summary {
+    margin-top: var(--hb-gap);
+    border: 1px solid var(--hb-border);
+    border-radius: var(--hb-radius);
+    background: var(--hb-surface);
+    padding: 14px 16px;
+}
+
+.hb-demo__lines {
+    list-style: none;
+    margin: 0 0 10px;
+    padding: 0;
+}
+
+.hb-demo__lines li {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 4px 0;
+    border-bottom: 1px dashed var(--hb-border);
+}
+
+.hb-demo__total {
+    display: flex;
+    justify-content: space-between;
+    font-size: 18px;
+    font-weight: 700;
+    padding-top: 8px;
+}
+
+.hb-demo__pending {
+    background: var(--hb-warn-bg);
+    border: 1px solid var(--hb-warn);
+    color: var(--hb-warn);
+    border-radius: var(--hb-radius);
+    padding: 10px 14px;
+    font-size: 14px;
+    margin-top: var(--hb-gap);
+}
+
+.hb-demo.is-busy {
+    opacity: .7;
+    pointer-events: none;
+}
+
+.hb-visually-hidden {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+}
+
+@media (max-width: 600px) {
+    .hb-demo__steps {
+        font-size: 13px;
+    }
+    .hb-demo__step {
+        flex-basis: calc(50% - 8px);
+    }
+}
+
+.hb-demo__subtitle {
+    margin: 0 0 8px;
+    font-size: 18px;
+}
+
+.hb-demo__panel textarea {
+    width: 100%;
+    padding: 8px 10px;
+    border: 1px solid var(--hb-border);
+    border-radius: 6px;
+    font: inherit;
+    color: inherit;
+    background: var(--hb-surface);
+    resize: vertical;
+}

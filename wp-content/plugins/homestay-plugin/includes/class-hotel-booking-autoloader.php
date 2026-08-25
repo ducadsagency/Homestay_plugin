@@ -25,6 +25,7 @@ final class Hotel_Booking_Autoloader {
         'includes/rest/',
         'includes/sync/',
         'admin/',
+        'public/',
     ];
 
     public static function register(): void {

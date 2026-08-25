@@ -23,11 +23,15 @@ Ngoài ra `document.md` Task 7 ghi "không tạo CRUD booking" — giữ nguyên
 | --- | --- | --- |
 | 1 | Khung admin + danh sách đặt phòng có bộ lọc và phân trang | `phase-1-report.md` |
 | 2 | Chi tiết đặt phòng + màn hình vận hành (đồng bộ, intent treo, kênh bán) | `phase-2-report.md` |
-| 3 | Nền giao diện demo cho khách: shortcode, assets, chọn chi nhánh và thời gian, xem phòng trống | `phase-3-report.md` |
-| 4 | Demo: chọn phòng, món mua thêm, báo giá, tạo booking, trang xác nhận | `phase-4-report.md` |
-| 5 | Rà soát tổng thể, kiểm tra tĩnh, tài liệu bàn giao | `phase-5-report.md` |
+| 3 | Giao diện demo cho khách: shortcode, assets, toàn bộ luồng từ chọn thời gian tới xác nhận | `phase-3-report.md` |
+| 4 | Rà soát tổng thể, kiểm tra tĩnh, tài liệu bàn giao | `phase-4-report.md` |
 
 Mỗi phase có một commit riêng và một báo cáo riêng trong thư mục này.
+
+> **Ghi chú về việc gộp phase.** Kế hoạch ban đầu tách giao diện khách thành hai phase
+> (nền + luồng đặt). Khi triển khai thì ranh giới đó cắt ngang một file JavaScript liền
+> mạch: phase trước sẽ phải ship những hàm rỗng mà phase sau mới điền. Ship hàm rỗng để
+> giữ đúng số phase là tệ hơn gộp lại, nên hai phase được nhập thành phase 3.
 
 ## Điều kiện môi trường
 
