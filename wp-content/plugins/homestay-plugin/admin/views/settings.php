@@ -98,61 +98,6 @@ defined('ABSPATH') || exit;
         <code><?php echo esc_html($context['webhookUrl']); ?></code>
     </p>
 
-    <h2><?php esc_html_e('Vận hành', 'homestay-plugin'); ?></h2>
-    <form method="post" action="<?php echo esc_url(admin_url('admin-post.php')); ?>">
-        <input type="hidden" name="action" value="<?php echo esc_attr($context['syncAction']); ?>">
-        <?php wp_nonce_field($context['syncAction']); ?>
-        <?php submit_button(__('Sync now', 'homestay-plugin'), 'secondary', 'submit', false); ?>
-        <p class="description"><?php esc_html_e('Đồng bộ lại kênh bán, dò lại các booking chưa xác định kết quả và dọn cache catalog.', 'homestay-plugin'); ?></p>
-    </form>
-
-    <h3><?php esc_html_e('Trạng thái đồng bộ', 'homestay-plugin'); ?></h3>
-    <table class="widefat striped">
-        <thead>
-            <tr>
-                <th><?php esc_html_e('Resource', 'homestay-plugin'); ?></th>
-                <th><?php esc_html_e('Lần cuối', 'homestay-plugin'); ?></th>
-                <th><?php esc_html_e('Lỗi gần nhất', 'homestay-plugin'); ?></th>
-            </tr>
-        </thead>
-        <tbody>
-        <?php if ($context['syncState'] === []) : ?>
-            <tr><td colspan="3"><?php esc_html_e('Chưa có lần đồng bộ nào.', 'homestay-plugin'); ?></td></tr>
-        <?php else : ?>
-            <?php foreach ($context['syncState'] as $state) : ?>
-                <tr>
-                    <td><?php echo esc_html((string) $state['resource']); ?></td>
-                    <td><?php echo esc_html((string) ($state['lastSyncedAt'] ?? '—')); ?></td>
-                    <td><?php echo esc_html((string) ($state['lastError'] ?? '—')); ?></td>
-                </tr>
-            <?php endforeach; ?>
-        <?php endif; ?>
-        </tbody>
-    </table>
-
-    <?php if ($context['pendingIntents'] !== []) : ?>
-        <h3><?php esc_html_e('Booking chưa xác định kết quả', 'homestay-plugin'); ?></h3>
-        <p class="description"><?php esc_html_e('Các yêu cầu đã gửi sang KiotViet nhưng mất kết nối trước khi nhận phản hồi. Cần đối chiếu thủ công trên KiotViet trước khi cho khách đặt lại.', 'homestay-plugin'); ?></p>
-        <table class="widefat striped">
-            <thead>
-                <tr>
-                    <th><?php esc_html_e('Idempotency-Key', 'homestay-plugin'); ?></th>
-                    <th><?php esc_html_e('Số lần thử', 'homestay-plugin'); ?></th>
-                    <th><?php esc_html_e('Tạo lúc', 'homestay-plugin'); ?></th>
-                </tr>
-            </thead>
-            <tbody>
-            <?php foreach ($context['pendingIntents'] as $intent) : ?>
-                <tr>
-                    <td><code><?php echo esc_html((string) $intent['idempotencyKey']); ?></code></td>
-                    <td><?php echo esc_html((string) ($intent['attempts'] ?? 0)); ?></td>
-                    <td><?php echo esc_html((string) ($intent['createdAt'] ?? '')); ?></td>
-                </tr>
-            <?php endforeach; ?>
-            </tbody>
-        </table>
-    <?php endif; ?>
-
     <?php if ($context['lastError'] !== null) : ?>
         <h3><?php esc_html_e('Lỗi gần nhất', 'homestay-plugin'); ?></h3>
         <p>

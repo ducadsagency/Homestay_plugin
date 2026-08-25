@@ -1,16 +1,19 @@
 <?php
 /**
- * Trang cấu hình và vận hành (document.md Task 7).
+ * Khung quản trị: đăng ký menu, cấu hình và tài nguyên tĩnh.
  *
- * Phạm vi: cấu hình khoá tích hợp, allow-list CORS, xem trạng thái sync và bấm "Sync now".
- * CỐ Ý KHÔNG có CRUD booking — document.md Task 7 cấm.
+ * PHẠM VI (docs/phases/README.md): các trang này chỉ ĐỌC dữ liệu mirror và chạy thao tác
+ * đồng bộ. KHÔNG có chức năng sửa hay huỷ booking, vì tài liệu KiotViet không công bố
+ * endpoint tương ứng (document.md §1, §11) và Task 7 ghi rõ "không tạo CRUD booking".
  */
 defined('ABSPATH') || exit;
 
 final class Hotel_Booking_Admin {
     public const PAGE = 'hotel-booking';
+    public const PAGE_OPERATIONS = 'hotel-booking-operations';
+    public const PAGE_SETTINGS = 'hotel-booking-settings';
     public const GROUP = 'hotel_booking';
-    private const SYNC_ACTION = 'hotel_booking_sync_now';
+    public const CAPABILITY = 'manage_options';
 
     private static ?self $instance = null;
 
@@ -21,17 +24,57 @@ final class Hotel_Booking_Admin {
     public function register(): void {
         add_action('admin_menu', [$this, 'menu']);
         add_action('admin_init', [$this, 'settings']);
-        add_action('admin_post_' . self::SYNC_ACTION, [$this, 'sync_now']);
+        add_action('admin_enqueue_scripts', [$this, 'assets']);
+        Hotel_Booking_Bookings_Page::instance()->register();
+        Hotel_Booking_Operations_Page::instance()->register();
     }
 
     public function menu(): void {
         add_menu_page(
-            'Homestay Plugin',
-            'Homestay Plugin',
-            'manage_options',
+            __('Homestay Plugin', 'homestay-plugin'),
+            __('Homestay', 'homestay-plugin'),
+            self::CAPABILITY,
             self::PAGE,
-            [$this, 'render'],
-            'dashicons-admin-generic'
+            [Hotel_Booking_Bookings_Page::instance(), 'render'],
+            'dashicons-admin-multisite',
+            56
+        );
+        add_submenu_page(
+            self::PAGE,
+            __('Đặt phòng', 'homestay-plugin'),
+            __('Đặt phòng', 'homestay-plugin'),
+            self::CAPABILITY,
+            self::PAGE,
+            [Hotel_Booking_Bookings_Page::instance(), 'render']
+        );
+        add_submenu_page(
+            self::PAGE,
+            __('Vận hành', 'homestay-plugin'),
+            __('Vận hành', 'homestay-plugin'),
+            self::CAPABILITY,
+            self::PAGE_OPERATIONS,
+            [Hotel_Booking_Operations_Page::instance(), 'render']
+        );
+        add_submenu_page(
+            self::PAGE,
+            __('Cấu hình', 'homestay-plugin'),
+            __('Cấu hình', 'homestay-plugin'),
+            self::CAPABILITY,
+            self::PAGE_SETTINGS,
+            [$this, 'render_settings']
+        );
+    }
+
+    /** Chỉ nạp CSS trên đúng các trang của plugin, không làm nặng phần còn lại của admin. */
+    public function assets(string $hook): void {
+        if (!str_contains($hook, self::PAGE)) {
+            return;
+        }
+        wp_enqueue_style(
+            'hotel-booking-admin',
+            plugins_url('assets/admin.css', HOTEL_BOOKING_FILE),
+            [],
+            HOTEL_BOOKING_VERSION
         );
     }
 
@@ -83,28 +126,8 @@ final class Hotel_Booking_Admin {
         return $name !== '' && in_array($name, timezone_identifiers_list(), true) ? $name : '';
     }
 
-    /** Chạy đồng bộ thủ công. Yêu cầu manage_options + nonce (document.md Task 7). */
-    public function sync_now(): void {
-        if (!current_user_can('manage_options')) {
-            wp_die(esc_html__('Bạn không có quyền thực hiện thao tác này.', 'homestay-plugin'), 403);
-        }
-        check_admin_referer(self::SYNC_ACTION);
-
-        $channels = Hotel_Booking_Order_Sync::create()->sync_sale_channels();
-        $reconciled = Hotel_Booking_Intent_Reconciler::create()->reconcile_pending();
-        Hotel_Booking_Cache_Repository::make()->purge_expired();
-        Hotel_Booking_Catalog_Gateway::invalidate();
-
-        wp_safe_redirect(add_query_arg([
-            'page' => self::PAGE,
-            'hb_synced' => $channels,
-            'hb_reconciled' => $reconciled,
-        ], admin_url('admin.php')));
-        exit;
-    }
-
-    public function render(): void {
-        if (!current_user_can('manage_options')) {
+    public function render_settings(): void {
+        if (!current_user_can(self::CAPABILITY)) {
             return;
         }
         $context = [
@@ -114,13 +137,15 @@ final class Hotel_Booking_Admin {
             'webhookUrl' => hotel_booking_rest_url('webhook'),
             'dbVersion' => Hotel_Booking_Migrator::installed_version(),
             'targetDbVersion' => Hotel_Booking_Migrator::target_version(),
-            'syncState' => Hotel_Booking_Sync_State_Repository::make()->all(),
             'lastError' => Hotel_Booking_Logger::last_error(),
-            'pendingIntents' => Hotel_Booking_Intent_Repository::make()->pending_unknown(10),
             'hasActionScheduler' => function_exists('as_enqueue_async_action'),
             'apiKeyFromConstant' => defined('HOTEL_BOOKING_PUBLIC_API_KEY'),
-            'syncAction' => self::SYNC_ACTION,
         ];
-        require HOTEL_BOOKING_DIR . 'admin/settings.php';
+        require HOTEL_BOOKING_DIR . 'admin/views/settings.php';
+    }
+
+    /** URL của một trang trong plugin. */
+    public static function url(string $page = self::PAGE, array $args = []): string {
+        return add_query_arg(array_merge(['page' => $page], $args), admin_url('admin.php'));
     }
 }

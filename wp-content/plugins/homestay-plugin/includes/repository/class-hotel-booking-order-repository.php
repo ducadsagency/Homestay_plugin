@@ -144,24 +144,7 @@ final class Hotel_Booking_Order_Repository extends Hotel_Booking_Repository_Base
      * @return array{items:array<int,array<string,mixed>>,nextCursor:string|null}
      */
     public function paginate(array $filters, int $pageSize): array {
-        $where = ['1=1'];
-        $args = [];
-        if (!empty($filters['branchId'])) {
-            $where[] = 'branchId = %d';
-            $args[] = (int) $filters['branchId'];
-        }
-        if (isset($filters['status']) && $filters['status'] !== null && $filters['status'] !== '') {
-            $where[] = 'status = %d';
-            $args[] = (int) $filters['status'];
-        }
-        if (!empty($filters['createdFrom'])) {
-            $where[] = 'createdDate >= %s';
-            $args[] = (string) $filters['createdFrom'];
-        }
-        if (!empty($filters['createdTo'])) {
-            $where[] = 'createdDate <= %s';
-            $args[] = (string) $filters['createdTo'];
-        }
+        [$where, $args] = $this->build_where($filters);
         $cursor = self::decode_cursor($filters['cursor'] ?? null);
         if ($cursor !== null) {
             $where[] = '(createdDate < %s OR (createdDate = %s AND uuid < %s))';
@@ -183,6 +166,88 @@ final class Hotel_Booking_Order_Repository extends Hotel_Booking_Repository_Base
             $nextCursor = self::encode_cursor((string) ($last['createdDate'] ?? ''), (string) ($last['uuid'] ?? ''));
         }
         return ['items' => $rows, 'nextCursor' => $nextCursor];
+    }
+
+    /**
+     * Điều kiện WHERE dùng chung cho phân trang cursor (REST) và offset (admin).
+     *
+     * @param array<string,mixed> $filters
+     * @return array{0:string[],1:array<int,mixed>}
+     */
+    private function build_where(array $filters): array {
+        $where = ['1=1'];
+        $args = [];
+        if (!empty($filters['branchId'])) {
+            $where[] = 'branchId = %d';
+            $args[] = (int) $filters['branchId'];
+        }
+        if (isset($filters['status']) && $filters['status'] !== null && $filters['status'] !== '') {
+            $where[] = 'status = %d';
+            $args[] = (int) $filters['status'];
+        }
+        if (!empty($filters['createdFrom'])) {
+            $where[] = 'createdDate >= %s';
+            $args[] = (string) $filters['createdFrom'];
+        }
+        if (!empty($filters['createdTo'])) {
+            $where[] = 'createdDate <= %s';
+            $args[] = (string) $filters['createdTo'];
+        }
+        if (!empty($filters['search'])) {
+            // Chỉ tìm theo mã đặt phòng và uuid — hai field không phải dữ liệu cá nhân.
+            $like = '%' . $this->db->esc_like((string) $filters['search']) . '%';
+            $where[] = '(code LIKE %s OR uuid LIKE %s)';
+            $args[] = $like;
+            $args[] = $like;
+        }
+        return [$where, $args];
+    }
+
+    /**
+     * Phân trang theo offset cho màn hình quản trị.
+     *
+     * REST dùng cursor để không lệch khi có bản ghi mới chèn vào giữa, nhưng giao diện
+     * admin cần số trang và tổng số bản ghi nên dùng offset.
+     *
+     * @param array<string,mixed> $filters
+     * @return array<int,array<string,mixed>>
+     */
+    public function search(array $filters, int $perPage, int $offset): array {
+        [$where, $args] = $this->build_where($filters);
+        $columns = '`' . implode('`,`', self::ORDER_FIELDS) . '`';
+        $sql = "SELECT {$columns} FROM `{$this->table('hotel_orders')}` WHERE " . implode(' AND ', $where)
+            . ' ORDER BY createdDate DESC, uuid DESC LIMIT %d OFFSET %d';
+        $args[] = max(1, $perPage);
+        $args[] = max(0, $offset);
+        $rows = $this->db->get_results($this->db->prepare($sql, ...$args), ARRAY_A);
+        return is_array($rows) ? $rows : [];
+    }
+
+    /**
+     * Tổng số bản ghi khớp bộ lọc.
+     *
+     * @param array<string,mixed> $filters
+     */
+    public function count(array $filters): int {
+        [$where, $args] = $this->build_where($filters);
+        $sql = "SELECT COUNT(*) FROM `{$this->table('hotel_orders')}` WHERE " . implode(' AND ', $where);
+        $total = $args === []
+            ? $this->db->get_var($sql)
+            : $this->db->get_var($this->db->prepare($sql, ...$args));
+        return is_numeric($total) ? (int) $total : 0;
+    }
+
+    /** Số booking theo từng trạng thái, dùng cho bộ lọc nhanh ở admin. */
+    public function count_by_status(): array {
+        $rows = $this->db->get_results(
+            "SELECT status, COUNT(*) AS total FROM `{$this->table('hotel_orders')}` GROUP BY status",
+            ARRAY_A
+        );
+        $out = [];
+        foreach (is_array($rows) ? $rows : [] as $row) {
+            $out[(int) ($row['status'] ?? 0)] = (int) ($row['total'] ?? 0);
+        }
+        return $out;
     }
 
     /**
