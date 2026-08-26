@@ -141,6 +141,7 @@ final class Hotel_Booking_Admin {
             'hasActionScheduler' => function_exists('as_enqueue_async_action'),
             'apiKeyFromConstant' => defined('HOTEL_BOOKING_PUBLIC_API_KEY'),
             'demoShortcode' => '[' . Hotel_Booking_Shortcode::TAG . ']',
+            'gridShortcode' => '[' . Hotel_Booking_Grid_Shortcode::TAG . ']',
         ];
         require HOTEL_BOOKING_DIR . 'admin/views/settings.php';
     }

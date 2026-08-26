@@ -127,6 +127,56 @@ phải trạng thái Order.
 ] } }
 ```
 
+## GET /grid
+
+Bảng lịch đặt phòng: chi nhánh → phòng → khung giờ → ngày → trạng thái. Một request trả
+đủ dữ liệu để dựng cả bảng, thay vì gọi `availability` cho từng ô.
+
+| Tham số | Bắt buộc | Ghi chú |
+| --- | --- | --- |
+| `branchId` | không | chi nhánh mở sẵn; bỏ trống thì lấy chi nhánh đầu tiên |
+| `from` | không | ngày đầu tiên, dạng `YYYY-MM-DD`; mặc định hôm nay theo giờ site |
+| `days` | không | số ngày, 1–62; mặc định 7 |
+
+```json
+{ "data": {
+  "currency": "VND",
+  "branches": [ { "id": "1", "name": "...", "subtitle": "", "badge": "", "disabled": false } ],
+  "activeBranchId": "1",
+  "statuses": [ { "key": "available", "label": "...", "selectable": true, "icon": "",
+                  "colors": { "bg": "#ffffff", "border": "#1f5f8b", "text": "#1f5f8b" } } ],
+  "legend": ["available", "booked", "selected", "promotion", "disabled"],
+  "days": [ { "date": "2026-09-01", "weekday": "T2", "label": "01/09",
+              "isWeekend": false, "isToday": true, "disabled": false } ],
+  "rooms": [ { "id": "10", "name": "...", "colors": { "accent": "#1f5f8b" },
+               "slots": [ { "id": "s1", "start": "08:00", "end": "12:00", "duration": "4 giờ",
+                            "durationMinutes": 240, "overnight": false, "icon": "", "price": 300000 } ] } ],
+  "cells": { "10|s1|2026-09-01": { "status": "booked", "price": 300000, "promotionId": "" } },
+  "defaults": { "status": "available" },
+  "promotions": [ { "id": "p1", "title": "...", "description": "...", "conditions": ["..."],
+                    "percent": 15, "amount": 0, "bonusMinutes": 30,
+                    "startsAt": "2026-09-01", "endsAt": "2026-09-30", "status": "active",
+                    "appliesTo": { "rooms": [], "slots": [], "dates": [], "minSlots": 1 } } ],
+  "summary": { "fees": [], "ctaLabel": "Đặt phòng", "note": "...", "minSlots": 1 },
+  "display": { "showCellPrice": true, "showSlotPrice": true, "multiSelect": true,
+               "cellWidth": 104, "dayColumnWidth": 104, "maxHeight": 560 }
+} }
+```
+
+Ghi chú:
+
+- Khoá của `cells` là `roomId|slotId|date`. Ô không có trong `cells` mang trạng thái
+  `defaults.status` và giá của khung giờ, nên payload không phình theo số ngày.
+- `status` của ô phải là một `key` có trong `statuses`; giá trị lạ bị quy về mặc định.
+  Backend tự do thêm trạng thái mới, giao diện đọc màu từ `colors` nên không cần sửa CSS.
+- `selected` **không** có trong response — đó là state của frontend, giống `availability`.
+- `promotions[].appliesTo` để trống nghĩa là áp dụng cho mọi ô đang chọn. Số tiền giảm
+  hiển thị ở đây là **tạm tính**; giá chốt vẫn phải lấy từ `POST /quote`.
+
+Chi tiết từng field và cách cắm nguồn dữ liệu: `docs/booking-grid.md`.
+
+Hạn mức dùng chung nhóm catalog: 120 request / 60 giây / IP.
+
 ---
 
 ## POST /quote

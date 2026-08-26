@@ -21,8 +21,9 @@ final class Hotel_Booking_Plugin {
 
         Hotel_Booking_Cors::register();
         Hotel_Booking_Scheduler::register();
-        // Shortcode demo: chỉ nạp CSS/JS khi thực sự có mặt trên trang.
+        // Shortcode: chỉ nạp CSS/JS khi thực sự có mặt trên trang.
         Hotel_Booking_Shortcode::instance()->register();
+        Hotel_Booking_Grid_Shortcode::instance()->register();
 
         if (is_admin()) {
             Hotel_Booking_Admin::instance()->register();
@@ -39,6 +40,7 @@ final class Hotel_Booking_Plugin {
     private function controllers(): array {
         return [
             Hotel_Booking_Catalog_Controller::create(),
+            Hotel_Booking_Grid_Controller::create(),
             Hotel_Booking_Quote_Controller::create(),
             Hotel_Booking_Booking_Controller::create(),
             Hotel_Booking_Webhook_Controller::create(),

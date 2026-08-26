@@ -1,0 +1,203 @@
+<?php
+/**
+ * Shortcode bảng lịch đặt phòng: [homestay_booking_grid].
+ *
+ * Đây là GIAO DIỆN TỔNG QUÁT, không phải bản demo. Nó không biết gì về nội dung: bao
+ * nhiêu chi nhánh, phòng tên gì, khung giờ ra sao, giá bao nhiêu — tất cả do
+ * Hotel_Booking_Grid_Provider cấp qua filter hoặc do REST /grid trả về.
+ *
+ * Thuộc tính:
+ *   [homestay_booking_grid branch="1" from="2026-09-01" days="7" title="Đặt phòng"]
+ *
+ * Thuộc tính preview="1" bật nguồn dữ liệu XEM THỬ sinh bằng thuật toán (không phải dữ
+ * liệu thật, cũng không phải dữ liệu chép từ bản thiết kế) để dựng giao diện khi chưa
+ * cắm backend.
+ *
+ * CSS/JS chỉ nạp khi shortcode thực sự xuất hiện trên trang.
+ */
+defined('ABSPATH') || exit;
+
+final class Hotel_Booking_Grid_Shortcode {
+    public const TAG = 'homestay_booking_grid';
+    private const HANDLE = 'hotel-booking-grid';
+    private const HANDLE_STORE = 'hotel-booking-grid-store';
+    private const HANDLE_COMPONENTS = 'hotel-booking-grid-components';
+
+    private static ?self $instance = null;
+    private bool $enqueued = false;
+
+    public static function instance(): self {
+        return self::$instance ??= new self();
+    }
+
+    public function register(): void {
+        add_shortcode(self::TAG, [$this, 'render']);
+        add_action('wp_enqueue_scripts', [$this, 'register_assets']);
+    }
+
+    /** Chỉ đăng ký, chưa nạp. Việc nạp do render() quyết định. */
+    public function register_assets(): void {
+        wp_register_style(
+            self::HANDLE,
+            plugins_url('public/css/booking-grid.css', HOTEL_BOOKING_FILE),
+            [],
+            HOTEL_BOOKING_VERSION
+        );
+
+        // Tách 3 tệp theo trách nhiệm: state -> component -> lắp ráp.
+        wp_register_script(
+            self::HANDLE_STORE,
+            plugins_url('public/js/booking-grid-store.js', HOTEL_BOOKING_FILE),
+            [],
+            HOTEL_BOOKING_VERSION,
+            true
+        );
+        wp_register_script(
+            self::HANDLE_COMPONENTS,
+            plugins_url('public/js/booking-grid-components.js', HOTEL_BOOKING_FILE),
+            [self::HANDLE_STORE],
+            HOTEL_BOOKING_VERSION,
+            true
+        );
+        wp_register_script(
+            self::HANDLE,
+            plugins_url('public/js/booking-grid.js', HOTEL_BOOKING_FILE),
+            [self::HANDLE_COMPONENTS],
+            HOTEL_BOOKING_VERSION,
+            true
+        );
+    }
+
+    /**
+     * @param array<string,mixed>|string $atts
+     */
+    public function render(mixed $atts = []): string {
+        $atts = shortcode_atts([
+            'branch' => '',
+            'from' => '',
+            'days' => '7',
+            'title' => '',
+            'preview' => '',
+            'preview_rooms' => '4',
+            'preview_slots' => '3',
+            'preview_seed' => '1',
+        ], is_array($atts) ? $atts : [], self::TAG);
+
+        // Nguồn xem thử là tuỳ chọn và tự gỡ hook ngay sau khi dựng xong schema.
+        $preview = self::flag($atts['preview']);
+        if ($preview) {
+            Hotel_Booking_Grid_Preview_Source::attach([
+                'rooms' => (int) $atts['preview_rooms'],
+                'slots' => (int) $atts['preview_slots'],
+                'seed' => (int) $atts['preview_seed'],
+            ]);
+        }
+
+        // Kẹp một lần rồi dùng chung cho cả provider lẫn data-attribute. Trước đây view
+        // in ra giá trị thô của người dùng, nên days="90" hoặc from sai định dạng vẫn
+        // render đúng lần đầu nhưng lần đổi chi nhánh sau lại bị route /grid từ chối.
+        $range = Hotel_Booking_Grid_Provider::normalize_range(
+            (string) $atts['from'],
+            (int) $atts['days']
+        );
+
+        $schema = (new Hotel_Booking_Grid_Provider())->schema([
+            'branchId' => (string) $atts['branch'],
+            'from' => $range['from'],
+            'days' => $range['days'],
+        ]);
+
+        if ($preview) {
+            Hotel_Booking_Grid_Preview_Source::detach();
+        }
+
+        $this->enqueue();
+
+        $context = [
+            'title' => (string) $atts['title'],
+            'domId' => 'hb-grid-' . wp_unique_id(),
+            'schema' => $schema,
+            'days' => $range['days'],
+            'from' => $range['from'],
+        ];
+
+        ob_start();
+        require HOTEL_BOOKING_DIR . 'public/views/booking-grid.php';
+        return (string) ob_get_clean();
+    }
+
+    private function enqueue(): void {
+        if ($this->enqueued) {
+            return;
+        }
+        $this->enqueued = true;
+        wp_enqueue_style(self::HANDLE);
+        wp_enqueue_script(self::HANDLE);
+        wp_localize_script(self::HANDLE_STORE, 'hotelBookingGrid', $this->config());
+    }
+
+    /**
+     * Cấu hình dùng chung cho mọi bảng lịch trên trang.
+     *
+     * Giống shortcode demo: frontend chỉ biết REST API của WordPress, không biết KiotViet.
+     *
+     * @return array<string,mixed>
+     */
+    private function config(): array {
+        return [
+            'restUrl' => esc_url_raw(trailingslashit(hotel_booking_rest_url())),
+            'nonce' => wp_create_nonce('wp_rest'),
+            'locale' => str_replace('_', '-', get_locale()),
+            'strings' => self::strings(),
+        ];
+    }
+
+    /**
+     * Chuỗi hiển thị. JS không viết cứng chuỗi nào, để dịch được và để đổi lời văn mà
+     * không phải sửa mã. Chuỗi có tham số dùng token dạng {name}.
+     *
+     * @return array<string,string>
+     */
+    private static function strings(): array {
+        return [
+            'loading' => __('Đang tải bảng lịch…', 'homestay-plugin'),
+            'networkError' => __('Không kết nối được máy chủ. Vui lòng thử lại.', 'homestay-plugin'),
+            'retry' => __('Thử lại', 'homestay-plugin'),
+            'noBranches' => __('Chưa có chi nhánh nào để hiển thị.', 'homestay-plugin'),
+            'noRooms' => __('Chi nhánh này chưa có phòng nào trong khoảng thời gian đã chọn.', 'homestay-plugin'),
+            'noDays' => __('Chưa có ngày nào để hiển thị.', 'homestay-plugin'),
+            'branchesLabel' => __('Chọn chi nhánh', 'homestay-plugin'),
+            'legendTitle' => __('Chú thích', 'homestay-plugin'),
+            'gridLabel' => __('Bảng đặt phòng theo ngày và khung giờ', 'homestay-plugin'),
+            'dayColumnLabel' => __('Ngày', 'homestay-plugin'),
+            'overnight' => __('Ca qua đêm', 'homestay-plugin'),
+            'today' => __('Hôm nay', 'homestay-plugin'),
+            'cellLabel' => __('{room} · {slot} · {day}', 'homestay-plugin'),
+            'cellSelected' => __('Đang chọn', 'homestay-plugin'),
+            'cellNotSelectable' => __('Không chọn được', 'homestay-plugin'),
+            'summaryTitle' => __('Tạm tính', 'homestay-plugin'),
+            'selectedCount' => __('{count} khung giờ đã chọn', 'homestay-plugin'),
+            'emptySelection' => __('Chọn một ô còn trống trên bảng để bắt đầu.', 'homestay-plugin'),
+            'subtotal' => __('Tổng tiền tạm tính', 'homestay-plugin'),
+            'discount' => __('Giảm giá', 'homestay-plugin'),
+            'total' => __('Tổng cộng', 'homestay-plugin'),
+            'bonusMinutes' => __('Tặng thêm {minutes} phút', 'homestay-plugin'),
+            'clearSelection' => __('Bỏ chọn tất cả', 'homestay-plugin'),
+            'minSlotsHint' => __('Cần chọn tối thiểu {count} khung giờ.', 'homestay-plugin'),
+            'book' => __('Đặt phòng', 'homestay-plugin'),
+            'promotionsTitle' => __('Chương trình khuyến mãi', 'homestay-plugin'),
+            'promotionConditions' => __('Điều kiện áp dụng', 'homestay-plugin'),
+            'promotionPercent' => __('Giảm {percent}%', 'homestay-plugin'),
+            'promotionAmount' => __('Giảm {amount}', 'homestay-plugin'),
+            'promotionPeriod' => __('Áp dụng {from} – {to}', 'homestay-plugin'),
+            'promotionActive' => __('Đang áp dụng', 'homestay-plugin'),
+            'promotionUpcoming' => __('Sắp diễn ra', 'homestay-plugin'),
+            'promotionExpired' => __('Đã kết thúc', 'homestay-plugin'),
+            'noPromotions' => __('Hiện chưa có chương trình khuyến mãi nào.', 'homestay-plugin'),
+        ];
+    }
+
+    private static function flag(mixed $value): bool {
+        return in_array(strtolower(trim((string) $value)), ['1', 'true', 'yes', 'on'], true);
+    }
+}

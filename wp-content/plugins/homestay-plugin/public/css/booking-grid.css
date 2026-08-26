@@ -1,0 +1,811 @@
+/*
+ * Giao diện bảng lịch đặt phòng.
+ *
+ * Nguyên tắc:
+ *   - tự chứa, không phụ thuộc framework, không ghi đè style của theme ngoài .hb-grid;
+ *   - style gắn với TRẠNG THÁI chứ không gắn với từng ô: mỗi ô nhận màu qua biến
+ *     --hb-cell-* do JavaScript đặt từ dữ liệu, nên thêm trạng thái mới ở backend không
+ *     cần thêm dòng CSS nào;
+ *   - kích thước ô cố định để bảng trông giống hệ thống booking thật, không co lại cho
+ *     vừa màn hình; màn hình nhỏ thì cuộn ngang.
+ */
+
+.hb-grid {
+    --hb-gap: 16px;
+    --hb-radius: 10px;
+    --hb-border: #d7dbe0;
+    --hb-border-strong: #b9c0c8;
+    --hb-muted: #5f6b76;
+    --hb-accent: #1f5f8b;
+    --hb-accent-soft: #eaf2f8;
+    --hb-accent-contrast: #ffffff;
+    --hb-surface: #ffffff;
+    --hb-surface-alt: #f6f8fa;
+    --hb-ok: #17694a;
+    --hb-warn: #7a5b00;
+    --hb-warn-bg: #fdf6e3;
+    --hb-err: #8a2424;
+    --hb-err-bg: #fceceb;
+
+    /*
+     * Kích thước bảng. JavaScript chỉ ghi đè nhóm *-base theo `display` trong schema;
+     * các biến thật dẫn xuất từ đó, nhờ vậy media query bên dưới vẫn thu nhỏ được ô trên
+     * màn hình hẹp (nếu JS đặt thẳng --hb-cell-w thì inline style sẽ thắng media query).
+     */
+    --hb-cell-w-base: 104px;
+    --hb-day-w-base: 104px;
+    --hb-board-max-h-base: 560px;
+
+    --hb-cell-w: var(--hb-cell-w-base);
+    --hb-day-w: var(--hb-day-w-base);
+    --hb-board-max-h: var(--hb-board-max-h-base);
+    --hb-room-h: 44px;
+    --hb-slot-h: 62px;
+    --hb-row-h: 56px;
+
+    color: inherit;
+    font-size: 16px;
+    line-height: 1.55;
+}
+
+.hb-grid *,
+.hb-grid *::before,
+.hb-grid *::after {
+    box-sizing: border-box;
+}
+
+.hb-grid__title {
+    margin: 0 0 var(--hb-gap);
+}
+
+.hb-grid__notice,
+.hb-grid__alert {
+    margin: 0 0 var(--hb-gap);
+    padding: 10px 12px;
+    border: 1px solid var(--hb-border);
+    border-radius: var(--hb-radius);
+    background: var(--hb-err-bg);
+    color: var(--hb-err);
+    font-size: 14px;
+}
+
+.hb-grid__notice--warning {
+    background: var(--hb-warn-bg);
+    color: var(--hb-warn);
+}
+
+.hb-grid__placeholder {
+    margin: 0;
+    padding: 32px 16px;
+    border: 1px dashed var(--hb-border);
+    border-radius: var(--hb-radius);
+    color: var(--hb-muted);
+    text-align: center;
+}
+
+/* ---------------------------------------------------------- BranchTabs */
+
+.hb-grid__branches {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin: 0 0 var(--hb-gap);
+}
+
+.hb-branch {
+    display: inline-flex;
+    align-items: baseline;
+    gap: 8px;
+    padding: 9px 16px;
+    border: 1px solid var(--hb-border);
+    border-radius: 999px;
+    background: var(--hb-surface);
+    color: inherit;
+    font: inherit;
+    font-size: 15px;
+    line-height: 1.3;
+    cursor: pointer;
+    transition: background-color .15s ease, border-color .15s ease, color .15s ease;
+}
+
+.hb-branch:hover:not([disabled]) {
+    border-color: var(--hb-accent);
+    background: var(--hb-accent-soft);
+}
+
+.hb-branch[aria-selected="true"] {
+    border-color: var(--hb-accent);
+    background: var(--hb-accent);
+    color: var(--hb-accent-contrast);
+    font-weight: 600;
+    box-shadow: 0 1px 2px rgba(15, 40, 60, .25);
+}
+
+.hb-branch[disabled] {
+    opacity: .5;
+    cursor: not-allowed;
+}
+
+.hb-branch__badge {
+    padding: 1px 7px;
+    border-radius: 999px;
+    background: rgba(0, 0, 0, .08);
+    font-size: 12px;
+}
+
+.hb-branch[aria-selected="true"] .hb-branch__badge {
+    background: rgba(255, 255, 255, .22);
+}
+
+.hb-branch__subtitle {
+    color: var(--hb-muted);
+    font-size: 12px;
+}
+
+.hb-branch[aria-selected="true"] .hb-branch__subtitle {
+    color: rgba(255, 255, 255, .8);
+}
+
+/* -------------------------------------------------------- BookingLegend */
+
+.hb-grid__legend {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 18px;
+    margin: 0 0 var(--hb-gap);
+    padding: 10px 12px;
+    border: 1px solid var(--hb-border);
+    border-radius: var(--hb-radius);
+    background: var(--hb-surface-alt);
+    font-size: 14px;
+}
+
+.hb-legend__title {
+    margin: 0;
+    color: var(--hb-muted);
+    font-size: 13px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: .04em;
+}
+
+.hb-legend__item {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.hb-legend__swatch {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 26px;
+    height: 20px;
+    border: 2px solid var(--hb-cell-border, var(--hb-border-strong));
+    border-radius: 6px;
+    background: var(--hb-cell-bg, var(--hb-surface));
+    color: var(--hb-cell-text, inherit);
+    flex: 0 0 auto;
+}
+
+.hb-legend__swatch .hb-icon {
+    width: 12px;
+    height: 12px;
+}
+
+/*
+ * Trạng thái nào khai báo màu accent thì mẫu màu có thêm viền nhấn.
+ *
+ * Bám vào dữ liệu chứ không bám vào tên khoá: trước đây bộ chọn viết cứng
+ * `--promotion`, nên backend đổi tên trạng thái là chú thích mất viền trong im lặng.
+ */
+.hb-legend__swatch[data-accent="true"] {
+    box-shadow: 0 0 0 2px var(--hb-cell-accent, var(--hb-warn)) inset;
+}
+
+/* ---------------------------------------------------------- BookingGrid */
+
+.hb-grid__board {
+    margin: 0 0 var(--hb-gap);
+}
+
+.hb-board {
+    position: relative;
+    overflow: auto;
+    max-height: var(--hb-board-max-h);
+    border: 1px solid var(--hb-border);
+    border-radius: var(--hb-radius);
+    background: var(--hb-surface);
+    /* Không ép bảng co lại: cuộn ngang là hành vi đúng của lịch đặt phòng. */
+    overscroll-behavior-x: contain;
+    -webkit-overflow-scrolling: touch;
+}
+
+.hb-board__table {
+    display: grid;
+    grid-template-columns: var(--hb-day-w) repeat(var(--hb-columns, 1), var(--hb-cell-w));
+    min-width: min-content;
+    font-size: 13px;
+}
+
+/*
+ * Hàng chỉ tồn tại trong DOM cho đúng cấu trúc; về mặt bố cục, các ô con tham gia thẳng
+ * vào lưới cha. Nhờ vậy sticky của cột ngày và hai hàng tiêu đề mới hoạt động.
+ */
+.hb-board__row {
+    display: contents;
+}
+
+/* --- ô góc trên bên trái: dính cả hai chiều --- */
+
+.hb-board__corner {
+    position: sticky;
+    left: 0;
+    z-index: 40;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 4px 8px;
+    border-right: 2px solid var(--hb-border-strong);
+    border-bottom: 1px solid var(--hb-border);
+    background: var(--hb-surface-alt);
+    color: var(--hb-muted);
+    font-weight: 600;
+    text-align: center;
+}
+
+.hb-board__corner--rooms {
+    top: 0;
+    height: var(--hb-room-h);
+}
+
+.hb-board__corner--slots {
+    top: var(--hb-room-h);
+    height: var(--hb-slot-h);
+    border-bottom: 2px solid var(--hb-border-strong);
+    font-size: 12px;
+    font-weight: 500;
+}
+
+/* --- RoomGroup: tiêu đề phòng trải ngang các khung giờ --- */
+
+.hb-room {
+    position: sticky;
+    top: 0;
+    z-index: 30;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    height: var(--hb-room-h);
+    padding: 4px 10px;
+    border-right: 1px solid var(--hb-border);
+    border-bottom: 1px solid var(--hb-border);
+    background: var(--hb-room-bg, var(--hb-accent));
+    color: var(--hb-room-text, var(--hb-accent-contrast));
+    font-weight: 600;
+    text-align: center;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.hb-room__subtitle {
+    font-weight: 400;
+    opacity: .85;
+}
+
+/* --- TimeSlot: một cột trong nhóm phòng --- */
+
+.hb-slot {
+    position: sticky;
+    top: var(--hb-room-h);
+    z-index: 30;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 1px;
+    height: var(--hb-slot-h);
+    padding: 4px 6px;
+    border-right: 1px solid var(--hb-border);
+    border-bottom: 2px solid var(--hb-border-strong);
+    background: var(--hb-surface-alt);
+    text-align: center;
+    line-height: 1.25;
+}
+
+.hb-slot--group-end {
+    border-right: 2px solid var(--hb-border-strong);
+}
+
+.hb-slot__time {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    font-weight: 600;
+    white-space: nowrap;
+}
+
+.hb-slot__meta,
+.hb-slot__price {
+    color: var(--hb-muted);
+    font-size: 11px;
+    white-space: nowrap;
+}
+
+.hb-slot__price {
+    color: var(--hb-accent);
+    font-weight: 600;
+}
+
+/* --- cột ngày bên trái --- */
+
+.hb-day {
+    position: sticky;
+    left: 0;
+    z-index: 20;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    justify-content: center;
+    gap: 1px;
+    min-height: var(--hb-row-h);
+    padding: 6px 10px;
+    border-right: 2px solid var(--hb-border-strong);
+    border-bottom: 1px solid var(--hb-border);
+    background: var(--hb-surface);
+    line-height: 1.25;
+}
+
+.hb-day--weekend {
+    background: var(--hb-surface-alt);
+}
+
+.hb-day--today {
+    box-shadow: inset 3px 0 0 var(--hb-accent);
+}
+
+.hb-day__weekday {
+    font-weight: 600;
+}
+
+.hb-day__date,
+.hb-day__badge {
+    color: var(--hb-muted);
+    font-size: 11px;
+}
+
+.hb-day__badge {
+    padding: 0 6px;
+    border-radius: 999px;
+    background: var(--hb-accent-soft);
+    color: var(--hb-accent);
+}
+
+/* --- BookingCell: toàn bộ style đến từ biến, không viết riêng cho từng ô --- */
+
+.hb-cell {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    min-height: var(--hb-row-h);
+    margin: 3px;
+    /* Shift+click chọn dải; không khoá lại thì trình duyệt bôi đen chữ khắp bảng. */
+    -webkit-user-select: none;
+    user-select: none;
+    padding: 4px 2px;
+    border: 2px solid var(--hb-cell-border, var(--hb-border));
+    border-radius: 8px;
+    background: var(--hb-cell-bg, var(--hb-surface));
+    color: var(--hb-cell-text, inherit);
+    font: inherit;
+    font-size: 12px;
+    line-height: 1.2;
+    text-align: center;
+    cursor: pointer;
+    transition: transform .12s ease, box-shadow .12s ease, background-color .12s ease;
+}
+
+/*
+ * Ô cuối của một nhóm phòng: vạch ngăn đậm cho dễ đọc theo cột.
+ *
+ * Vẽ bằng phần tử giả chứ không bằng box-shadow: ô được chọn và ô khuyến mãi đều đặt
+ * box-shadow riêng với đặc thù cao hơn, nên vạch ngăn sẽ biến mất đúng lúc người dùng
+ * đang thao tác — tức là đúng lúc cần nó nhất.
+ */
+.hb-cell--group-end::after {
+    content: "";
+    position: absolute;
+    top: -3px;
+    right: -5px;
+    bottom: -3px;
+    width: 2px;
+    background: var(--hb-border-strong);
+    pointer-events: none;
+}
+
+.hb-cell:hover:not([aria-disabled="true"]) {
+    transform: translateY(-1px);
+    box-shadow: 0 2px 6px rgba(15, 40, 60, .18);
+}
+
+.hb-cell:focus-visible {
+    outline: 3px solid var(--hb-accent);
+    outline-offset: 1px;
+}
+
+/*
+ * Ô không đặt được vẫn nhận được tiêu điểm bàn phím (aria-disabled chứ không phải
+ * disabled) để trình đọc màn hình đọc được trạng thái của nó; con trỏ vẫn báo rõ là
+ * không bấm được.
+ */
+.hb-cell[aria-disabled="true"] {
+    cursor: not-allowed;
+}
+
+.hb-cell.is-selected {
+    font-weight: 700;
+    box-shadow: 0 0 0 2px var(--hb-surface), 0 0 0 4px var(--hb-cell-border, var(--hb-accent));
+}
+
+.hb-cell.is-promo {
+    box-shadow: 0 0 0 1px var(--hb-cell-accent, var(--hb-warn)) inset,
+                0 0 10px rgba(240, 180, 0, .45);
+}
+
+.hb-cell.is-promo.is-selected {
+    box-shadow: 0 0 0 2px var(--hb-surface), 0 0 0 4px var(--hb-cell-border, var(--hb-accent)),
+                0 0 10px rgba(240, 180, 0, .45);
+}
+
+.hb-cell__icon {
+    display: inline-flex;
+}
+
+/* Ô không có icon thì bỏ hẳn chỗ chứa, tránh sinh khoảng trống thừa. */
+.hb-cell__icon:empty {
+    display: none;
+}
+
+.hb-cell__price {
+    font-variant-numeric: tabular-nums;
+}
+
+.hb-cell__label {
+    opacity: .85;
+}
+
+.hb-cell .hb-icon {
+    width: 16px;
+    height: 16px;
+}
+
+/* --- icon dùng chung --- */
+
+.hb-icon {
+    display: inline-block;
+    width: 14px;
+    height: 14px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    vertical-align: -2px;
+    flex: 0 0 auto;
+}
+
+/* ------------------------------------------------------- BookingSummary */
+
+.hb-summary {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(240px, 320px);
+    gap: var(--hb-gap);
+    padding: 14px 16px;
+    border: 1px solid var(--hb-border);
+    border-radius: var(--hb-radius);
+    background: var(--hb-surface-alt);
+}
+
+.hb-summary__title {
+    margin: 0 0 6px;
+    font-size: 15px;
+    font-weight: 700;
+}
+
+.hb-summary__count {
+    margin: 0 0 8px;
+    color: var(--hb-muted);
+    font-size: 13px;
+}
+
+.hb-summary__lines {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    max-height: 190px;
+    overflow: auto;
+    font-size: 13px;
+}
+
+.hb-summary__line {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 5px 0;
+    border-bottom: 1px dashed var(--hb-border);
+}
+
+.hb-summary__line:last-child {
+    border-bottom: 0;
+}
+
+.hb-summary__line-main {
+    min-width: 0;
+}
+
+.hb-summary__line-title {
+    font-weight: 600;
+}
+
+.hb-summary__line-meta {
+    display: block;
+    color: var(--hb-muted);
+    font-size: 12px;
+}
+
+.hb-summary__amount {
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+
+.hb-summary__totals {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 12px 14px;
+    border: 1px solid var(--hb-border);
+    border-radius: var(--hb-radius);
+    background: var(--hb-surface);
+}
+
+.hb-summary__row {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 12px;
+    font-size: 14px;
+}
+
+.hb-summary__row--discount {
+    color: var(--hb-ok);
+}
+
+.hb-summary__row--total {
+    margin-top: 4px;
+    padding-top: 8px;
+    border-top: 1px solid var(--hb-border);
+    font-size: 18px;
+    font-weight: 700;
+}
+
+.hb-summary__perk {
+    margin: 0;
+    padding: 6px 8px;
+    border-radius: 8px;
+    background: var(--hb-warn-bg);
+    color: var(--hb-warn);
+    font-size: 12px;
+}
+
+.hb-summary__note,
+.hb-summary__hint {
+    margin: 0;
+    color: var(--hb-muted);
+    font-size: 12px;
+}
+
+.hb-summary__actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 4px;
+}
+
+.hb-button {
+    padding: 10px 18px;
+    border: 1px solid var(--hb-accent);
+    border-radius: 8px;
+    background: var(--hb-accent);
+    color: var(--hb-accent-contrast);
+    font: inherit;
+    font-weight: 600;
+    cursor: pointer;
+    flex: 1 1 auto;
+}
+
+.hb-button:hover:not([disabled]) {
+    filter: brightness(1.08);
+}
+
+.hb-button[disabled] {
+    opacity: .55;
+    cursor: not-allowed;
+}
+
+.hb-button--ghost {
+    border-color: var(--hb-border-strong);
+    background: transparent;
+    color: var(--hb-muted);
+    font-weight: 500;
+    flex: 0 0 auto;
+}
+
+/* ------------------------------------------------------ PromotionBanner */
+
+.hb-grid__promotions {
+    margin-top: var(--hb-gap);
+}
+
+.hb-promos__title {
+    margin: 0 0 8px;
+    font-size: 15px;
+    font-weight: 700;
+}
+
+.hb-promos__list {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+    gap: 10px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.hb-promo {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 12px 14px;
+    border: 1px solid var(--hb-border);
+    border-left: 4px solid var(--hb-border-strong);
+    border-radius: var(--hb-radius);
+    background: var(--hb-surface);
+}
+
+.hb-promo--active {
+    border-left-color: var(--hb-ok);
+}
+
+.hb-promo--upcoming {
+    border-left-color: var(--hb-accent);
+}
+
+.hb-promo--expired {
+    border-left-color: var(--hb-border-strong);
+    opacity: .65;
+}
+
+.hb-promo--highlight {
+    background: var(--hb-warn-bg);
+    border-left-color: var(--hb-warn);
+}
+
+.hb-promo__head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 8px;
+}
+
+.hb-promo__title {
+    margin: 0;
+    font-size: 14px;
+    font-weight: 700;
+}
+
+.hb-promo__badge {
+    padding: 1px 8px;
+    border-radius: 999px;
+    background: var(--hb-accent-soft);
+    color: var(--hb-accent);
+    font-size: 11px;
+    font-weight: 600;
+    white-space: nowrap;
+}
+
+.hb-promo__value {
+    color: var(--hb-ok);
+    font-weight: 700;
+    font-size: 13px;
+}
+
+.hb-promo__text,
+.hb-promo__period {
+    margin: 0;
+    color: var(--hb-muted);
+    font-size: 12px;
+}
+
+.hb-promo__conditions {
+    margin: 0;
+    padding-left: 18px;
+    color: var(--hb-muted);
+    font-size: 12px;
+}
+
+.hb-promo__state {
+    font-size: 11px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: .04em;
+}
+
+/* ------------------------------------------------------------ trợ năng */
+
+.hb-grid__sr {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    padding: 0;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+    border: 0;
+}
+
+/* ----------------------------------------------------------- responsive */
+
+@media (max-width: 900px) {
+    .hb-summary {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}
+
+@media (max-width: 640px) {
+    .hb-grid {
+        --hb-cell-w: calc(var(--hb-cell-w-base) * .85);
+        --hb-day-w: calc(var(--hb-day-w-base) * .8);
+        --hb-board-max-h: calc(var(--hb-board-max-h-base) * .82);
+        --hb-row-h: 52px;
+        font-size: 15px;
+    }
+
+    .hb-board__table {
+        font-size: 12px;
+    }
+
+    .hb-branch {
+        padding: 8px 12px;
+        font-size: 14px;
+    }
+
+    .hb-promos__list {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}
+
+@media (max-width: 420px) {
+    .hb-grid {
+        --hb-cell-w: calc(var(--hb-cell-w-base) * .75);
+        --hb-day-w: calc(var(--hb-day-w-base) * .7);
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .hb-branch,
+    .hb-cell {
+        transition: none;
+    }
+
+    .hb-cell:hover:not([aria-disabled="true"]) {
+        transform: none;
+    }
+}

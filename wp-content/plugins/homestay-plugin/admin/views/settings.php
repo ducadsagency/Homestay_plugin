@@ -98,6 +98,18 @@ defined('ABSPATH') || exit;
         <code><?php echo esc_html($context['webhookUrl']); ?></code>
     </p>
 
+    <h2><?php esc_html_e('Bảng lịch đặt phòng', 'homestay-plugin'); ?></h2>
+    <p>
+        <?php esc_html_e('Dán shortcode sau vào trang cần hiển thị bảng lịch đặt phòng:', 'homestay-plugin'); ?>
+        <code><?php echo esc_html($context['gridShortcode']); ?></code>
+    </p>
+    <p class="description">
+        <?php esc_html_e('Thuộc tính: branch (chi nhánh mở sẵn), from (ngày bắt đầu dạng 2026-09-01), days (số ngày), title (tiêu đề).', 'homestay-plugin'); ?>
+    </p>
+    <p class="description">
+        <?php esc_html_e('Bảng chỉ hiển thị dữ liệu do máy chủ cung cấp. Khi chưa nối nguồn dữ liệu, thêm preview="1" để xem thử bố cục bằng dữ liệu sinh tự động.', 'homestay-plugin'); ?>
+    </p>
+
     <h2><?php esc_html_e('Giao diện đặt phòng thử', 'homestay-plugin'); ?></h2>
     <p>
         <?php esc_html_e('Dán shortcode sau vào một trang bất kỳ để có giao diện đặt phòng dành cho khách:', 'homestay-plugin'); ?>
