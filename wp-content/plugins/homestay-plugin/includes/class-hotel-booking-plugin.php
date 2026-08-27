@@ -17,6 +17,8 @@ final class Hotel_Booking_Plugin {
     private function __construct() {
         // Deploy qua FTP/git pull không chạy activation hook, nên vẫn phải kiểm tra ở đây.
         add_action('plugins_loaded', [Hotel_Booking_Migrator::class, 'maybe_upgrade']);
+        // Ưu tiên 11: chạy SAU maybe_upgrade để bảng chắc chắn đã tồn tại.
+        add_action('plugins_loaded', [Hotel_Booking_Site_Seeder::class, 'maybe_seed'], 11);
         add_action('rest_api_init', [$this, 'register_routes']);
 
         Hotel_Booking_Cors::register();
