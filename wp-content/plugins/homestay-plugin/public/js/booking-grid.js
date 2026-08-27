@@ -85,18 +85,39 @@
             announce(ns.util.format(text.selectedCount, { count: store.getSelection().length }));
         }
 
-        var grid = components.BookingGrid(root.querySelector('[data-hb-board]'), store, function (key) {
+        function rejectionText() {
+            var reason = store.lastRejection();
+            if (reason === 'adjacentOnly') {
+                return text.adjacentOnly || '';
+            }
+            if (reason === 'edgeOnly') {
+                return text.edgeOnly || '';
+            }
+            return text.cellNotSelectable || '';
+        }
+
+        function onToggle(key) {
             // toggle trả về false khi ô không đặt được — nói ra lý do, đừng im lặng.
             if (store.toggle(key)) {
+                if (store.lastRejection() === 'scopeReset') {
+                    announce(text.selectionReset || '');
+                    return;
+                }
                 announceCount();
-            } else {
-                announce(text.cellNotSelectable || '');
+                return;
             }
-        }, function (keys) {
+            announce(rejectionText());
+        }
+
+        function onSelectMany(keys) {
             if (store.selectMany(keys)) {
                 announceCount();
+                return;
             }
-        });
+            announce(rejectionText());
+        }
+
+        var grid = components.BookingGrid(root.querySelector('[data-hb-board]'), store, onToggle, onSelectMany);
         var tabs = components.BranchTabs(root.querySelector('[data-hb-branches]'), store, function (branchId) {
             store.setBranchId(branchId);
             reload(root, store, branchId);

@@ -108,6 +108,7 @@ window.HotelBookingGrid = window.HotelBookingGrid || {};
         };
         var listeners = [];
         var index = buildIndex(state.schema);
+        var rejection = '';
 
         /**
          * Điền giá trị mặc định cho các khối còn thiếu.
@@ -143,10 +144,14 @@ window.HotelBookingGrid = window.HotelBookingGrid || {};
 
             var rooms = {};
             var slots = {};
+            var slotOrder = {};
             current.rooms.forEach(function (room) {
                 rooms[room.id] = room;
-                (room.slots || []).forEach(function (slot) {
+                (room.slots || []).forEach(function (slot, position) {
                     slots[room.id + '|' + slot.id] = slot;
+                    // Thứ tự trong mảng CHÍNH LÀ sortOrder của DB. Hai ca liền kề không
+                    // bao giờ sát giờ nhau (mọi phòng chừa giờ dọn), nên so giờ sẽ sai.
+                    slotOrder[room.id + '|' + slot.id] = position;
                 });
             });
 
@@ -160,7 +165,14 @@ window.HotelBookingGrid = window.HotelBookingGrid || {};
                 promotions[promotion.id] = promotion;
             });
 
-            return { statuses: statuses, rooms: rooms, slots: slots, days: days, promotions: promotions };
+            return {
+                statuses: statuses,
+                rooms: rooms,
+                slots: slots,
+                slotOrder: slotOrder,
+                days: days,
+                promotions: promotions
+            };
         }
 
         function emit() {
@@ -203,6 +215,50 @@ window.HotelBookingGrid = window.HotelBookingGrid || {};
             return !!statusOf(cell.status).selectable;
         }
 
+        function orderOf(key) {
+            var parts = String(key).split('|');
+            return index.slotOrder[parts[0] + '|' + parts[1]];
+        }
+
+        /** Phạm vi đang chọn: một phòng, một ngày. null khi chưa chọn gì. */
+        function scopeOf() {
+            if (!state.selection.length) {
+                return null;
+            }
+            var parts = state.selection[0].split('|');
+            return { roomId: parts[0], date: parts[2] };
+        }
+
+        /** Thứ tự các ca đang chọn, đã sắp tăng dần. */
+        function selectedOrders() {
+            return state.selection.map(orderOf).sort(function (a, b) {
+                return a - b;
+            });
+        }
+
+        /**
+         * Cắt lựa chọn về dải liên tiếp tính từ ca sớm nhất.
+         *
+         * Cần thiết sau khi tải lại schema: một ô ở giữa vừa bị người khác đặt mất sẽ
+         * làm dải đứt đôi, và giữ nguyên cả hai nửa là bán một combo không có thật.
+         */
+        function enforceRun() {
+            if (state.selection.length < 2) {
+                return;
+            }
+            var sorted = state.selection.slice().sort(function (a, b) {
+                return orderOf(a) - orderOf(b);
+            });
+            var run = [sorted[0]];
+            for (var i = 1; i < sorted.length; i++) {
+                if (orderOf(sorted[i]) !== orderOf(run[run.length - 1]) + 1) {
+                    break;
+                }
+                run.push(sorted[i]);
+            }
+            state.selection = run;
+        }
+
         /** Bỏ khỏi danh sách chọn những ô không còn tồn tại hoặc không còn đặt được. */
         function pruneSelection() {
             state.selection = state.selection.filter(function (key) {
@@ -215,6 +271,7 @@ window.HotelBookingGrid = window.HotelBookingGrid || {};
                 }
                 return isSelectable(resolveCell(parts[0], parts[1], parts[2]));
             });
+            enforceRun();
         }
 
         /* ------------------------------------------------------------ tính tiền */
@@ -395,57 +452,101 @@ window.HotelBookingGrid = window.HotelBookingGrid || {};
 
             /** @return {boolean} true nếu trạng thái chọn có thay đổi */
             toggle: function (key) {
-                var parts = key.split('|');
-                if (parts.length !== 3) {
+                rejection = '';
+                var parts = String(key).split('|');
+                if (parts.length !== 3 || orderOf(key) === undefined) {
+                    rejection = 'notSelectable';
                     return false;
                 }
-                var cell = resolveCell(parts[0], parts[1], parts[2]);
+                var order = orderOf(key);
                 var position = state.selection.indexOf(key);
 
                 if (position !== -1) {
+                    // Bỏ ô giữa sẽ làm đứt dải, nên chỉ cho bỏ ở hai đầu.
+                    var current = selectedOrders();
+                    if (current.length > 1 && order !== current[0] && order !== current[current.length - 1]) {
+                        rejection = 'edgeOnly';
+                        return false;
+                    }
                     state.selection.splice(position, 1);
                     emit();
                     return true;
                 }
-                if (!isSelectable(cell)) {
+
+                if (!isSelectable(resolveCell(parts[0], parts[1], parts[2]))) {
+                    rejection = 'notSelectable';
                     return false;
                 }
-                if (state.schema.display.multiSelect === false) {
+                if (state.schema.display.multiSelect === false || !state.selection.length) {
                     state.selection = [key];
-                } else {
-                    state.selection.push(key);
+                    emit();
+                    return true;
                 }
+
+                var scope = scopeOf();
+                // Đổi phòng hoặc đổi ngày là ý định mới, không phải lỗi: bắt đầu lại.
+                if (scope.roomId !== parts[0] || scope.date !== parts[2]) {
+                    state.selection = [key];
+                    rejection = 'scopeReset';
+                    emit();
+                    return true;
+                }
+
+                var orders = selectedOrders();
+                if (order !== orders[0] - 1 && order !== orders[orders.length - 1] + 1) {
+                    rejection = 'adjacentOnly';
+                    return false;
+                }
+                state.selection.push(key);
                 emit();
                 return true;
             },
 
             /**
-             * Chọn cả một dải ô. Ô nào không đặt được thì bỏ qua, không làm hỏng cả dải.
+             * Chọn cả một dải ô. Chỉ giữ phần cùng phòng, cùng ngày và liên tiếp tính
+             * từ ô đầu tiên; phần còn lại bị bỏ chứ không làm hỏng cả thao tác.
              *
-             * @return {boolean} true nếu có ít nhất một ô được thêm vào lựa chọn
+             * @return {boolean} true nếu lựa chọn có thay đổi
              */
             selectMany: function (keys) {
-                // Chế độ chọn một ô thì dải không có nghĩa; im lặng bỏ qua còn hơn là
-                // lén đổi chế độ mà người cấu hình không biết.
+                rejection = '';
                 if (state.schema.display.multiSelect === false) {
                     return false;
                 }
-                var changed = false;
-                (keys || []).forEach(function (key) {
-                    var parts = String(key).split('|');
-                    if (parts.length !== 3 || state.selection.indexOf(key) !== -1) {
-                        return;
-                    }
-                    if (!isSelectable(resolveCell(parts[0], parts[1], parts[2]))) {
-                        return;
-                    }
-                    state.selection.push(key);
-                    changed = true;
+                var usable = (keys || []).map(String).filter(function (key) {
+                    var parts = key.split('|');
+                    return parts.length === 3
+                        && orderOf(key) !== undefined
+                        && isSelectable(resolveCell(parts[0], parts[1], parts[2]));
                 });
-                if (changed) {
-                    emit();
+                if (!usable.length) {
+                    rejection = 'notSelectable';
+                    return false;
                 }
-                return changed;
+                var first = usable[0].split('|');
+                var scoped = usable.filter(function (key) {
+                    var parts = key.split('|');
+                    return parts[0] === first[0] && parts[2] === first[2];
+                }).sort(function (a, b) {
+                    return orderOf(a) - orderOf(b);
+                });
+                var run = [scoped[0]];
+                for (var i = 1; i < scoped.length; i++) {
+                    if (orderOf(scoped[i]) !== orderOf(run[run.length - 1]) + 1) {
+                        break;
+                    }
+                    run.push(scoped[i]);
+                }
+                if (scoped.length !== usable.length || run.length !== scoped.length) {
+                    rejection = 'adjacentOnly';
+                }
+                state.selection = run;
+                emit();
+                return true;
+            },
+
+            lastRejection: function () {
+                return rejection;
             },
 
             clearSelection: function () {
