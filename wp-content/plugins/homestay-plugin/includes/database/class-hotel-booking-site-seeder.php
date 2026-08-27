@@ -104,7 +104,11 @@ final class Hotel_Booking_Site_Seeder {
         global $wpdb;
         $branches = Hotel_Booking_Schema::table('hotel_site_branches');
         if (!Hotel_Booking_Migrator::table_exists($branches)) {
-            // Cờ giữ nguyên 'running': xem giải thích đánh đổi ở claim().
+            // Nhánh này CHƯA ghi dòng nào — không giống abort giữa chừng insert ở dưới
+            // (nơi đã có dữ liệu dở dang nên PHẢI giữ cờ 'running' để không tự chạy lại).
+            // Ở đây chưa chạm bảng nào cả nên thả cờ là an toàn, để request sau (khi
+            // migrator đã tạo xong bảng) tự giành lại và seed bình thường.
+            delete_option(self::OPTION);
             Hotel_Booking_Logger::error('Seeder bỏ qua: bảng hotel_site_branches chưa tồn tại lúc plugins_loaded chạy.');
             return;
         }
