@@ -142,4 +142,45 @@ final class ComboPricerTest extends TestCase {
         self::assertCount(2, $result['runs']);
         self::assertSame('1080000.0000', $result['subtotal']);
     }
+
+    public function test_lam_tron_nua_len_dung_ranh_gioi_giua_phan_tram(): void {
+        // Với giá tròn nghìn và phần trăm tròn số như bảng giá thật, product % divisor luôn
+        // bằng 0 nên nhánh làm tròn nửa lên trong apply_percent() không bao giờ được chạy tới.
+        // Ép base về đúng 1 đơn vị nhỏ nhất (0.0001) bằng một ca giá '0.0001' và một ca giá '0'
+        // để đẩy product/divisor rơi đúng vào ranh giới 50%, từ đó bắt được cả hai phía.
+        $lines = [
+            ['roomId' => 1, 'branchId' => 1, 'slotId' => 101, 'slotDate' => '2026-09-01', 'sortOrder' => 1, 'price' => '0.0001'],
+            ['roomId' => 1, 'branchId' => 1, 'slotId' => 102, 'slotDate' => '2026-09-01', 'sortOrder' => 2, 'price' => '0'],
+        ];
+
+        // base = 1 đơn vị, rate = 50% -> product = 1 x 500000 = 500000 = divisor/2: làm tròn LÊN, discount ăn hết 1 đơn vị.
+        $tronRanhGioi = Hotel_Booking_Combo_Pricer::price($lines, [
+            ['scope' => 'global', 'refId' => 0, 'slotCount' => 2, 'discountPercent' => '50'],
+        ]);
+        self::assertSame('0.0000', $tronRanhGioi['total']);
+
+        // base = 1 đơn vị, rate = 49.9999% -> product = 1 x 499999 = 499999 < divisor/2: làm tròn XUỐNG, discount = 0.
+        $duoiRanhGioi = Hotel_Booking_Combo_Pricer::price($lines, [
+            ['scope' => 'global', 'refId' => 0, 'slotCount' => 2, 'discountPercent' => '49.9999'],
+        ]);
+        self::assertSame('0.0001', $duoiRanhGioi['total']);
+    }
+
+    public function test_runs_sap_xep_lai_sortorder_truoc_khi_gom_dai(): void {
+        // Dòng sortOrder=2 đứng trước dòng sortOrder=1 trong mảng đầu vào. Nếu runs() không
+        // usort() lại theo sortOrder thì hai dòng này bị coi là không liền kề (gặp 2 rồi 1,
+        // không phải 1 rồi 2) và tách thành hai dải riêng, giữ nguyên giá — lines() không bắt
+        // được lỗi này vì helper luôn phát sortOrder tăng dần theo đúng thứ tự mảng.
+        $lines = [
+            ['roomId' => 1, 'branchId' => 1, 'slotId' => 102, 'slotDate' => '2026-09-01', 'sortOrder' => 2, 'price' => '240000'],
+            ['roomId' => 1, 'branchId' => 1, 'slotId' => 101, 'slotDate' => '2026-09-01', 'sortOrder' => 1, 'price' => '240000'],
+        ];
+
+        $result = Hotel_Booking_Combo_Pricer::price($lines, self::rules());
+
+        self::assertCount(1, $result['runs']);
+        self::assertSame(2, $result['runs'][0]['count']);
+        self::assertSame('25', $result['runs'][0]['percent']);
+        self::assertSame('360000.0000', $result['runs'][0]['total']);
+    }
 }
