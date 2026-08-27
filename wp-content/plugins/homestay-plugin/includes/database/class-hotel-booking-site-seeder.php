@@ -98,12 +98,14 @@ final class Hotel_Booking_Site_Seeder {
     ];
 
     public static function maybe_seed(): void {
-        if (get_option(self::OPTION, '') !== '') {
+        if (!self::claim()) {
             return;
         }
         global $wpdb;
         $branches = Hotel_Booking_Schema::table('hotel_site_branches');
         if (!Hotel_Booking_Migrator::table_exists($branches)) {
+            // Cờ giữ nguyên 'running': xem giải thích đánh đổi ở claim().
+            Hotel_Booking_Logger::error('Seeder bỏ qua: bảng hotel_site_branches chưa tồn tại lúc plugins_loaded chạy.');
             return;
         }
         // Đã có dữ liệu (chủ nhà tự nhập trước khi seeder kịp chạy) thì chỉ đánh dấu.
@@ -113,12 +115,33 @@ final class Hotel_Booking_Site_Seeder {
         }
 
         $roomIds = self::insert_catalog($wpdb, $branches);
-        self::insert_combo_rules($wpdb, $roomIds);
+        if ($roomIds === null || !self::insert_combo_rules($wpdb, $roomIds)) {
+            // Cờ giữ nguyên 'running': không đánh dấu xong khi seeding bị bỏ dở giữa chừng.
+            return;
+        }
         update_option(self::OPTION, '1', false);
     }
 
-    /** @return array<string,int> slug phòng => id */
-    private static function insert_catalog(wpdb $db, string $branches): array {
+    /**
+     * Giành quyền chạy seeder bằng add_option(): đó là một câu INSERT duy nhất trên cột
+     * option_name có UNIQUE KEY, nên khi nhiều request cùng bắn plugins_loaded (front-end,
+     * admin, REST, cron đều bắn hook này ngay sau khi kích hoạt plugin), đúng một request
+     * giành được cờ — các request còn lại nhận về false và thoát ngay, không chạm bảng nào.
+     *
+     * Nếu tiến trình chết giữa chừng (mất kết nối, PHP timeout, insert lỗi...), cờ sẽ kẹt
+     * ở 'running' và seeder sẽ KHÔNG tự chạy lại. Đây là đánh đổi có chủ đích: cờ kẹt để
+     * quản trị viên tự kiểm tra còn hơn để danh mục bị seed nửa vời rồi tự lặp lại làm
+     * hỏng thêm (VD: gắn nhầm phòng vào branchId cũ vì insert trước đó thất bại).
+     */
+    private static function claim(): bool {
+        return add_option(self::OPTION, 'running', '', false);
+    }
+
+    /**
+     * @return array<string,int>|null slug phòng => id; null nếu một insert thất bại giữa
+     *     chừng — dừng ngay, không gắn phòng/ca tiếp theo vào branchId/roomId đã cũ hoặc sai.
+     */
+    private static function insert_catalog(wpdb $db, string $branches): ?array {
         $roomsTable = Hotel_Booking_Schema::table('hotel_site_rooms');
         $slotsTable = Hotel_Booking_Schema::table('hotel_site_slots');
         $roomIds = [];
@@ -126,18 +149,22 @@ final class Hotel_Booking_Site_Seeder {
 
         foreach (self::CATALOG as [$branchName, $branchSlug, $rooms]) {
             $branchOrder++;
-            $db->query($db->prepare(
+            $result = $db->query($db->prepare(
                 "INSERT INTO `{$branches}` (name, slug, kiotvietBranchId, sortOrder, active) VALUES (%s, %s, NULL, %d, 1)",
                 $branchName,
                 $branchSlug,
                 $branchOrder
             ));
             $branchId = (int) $db->insert_id;
+            if ($result === false || $branchId <= 0) {
+                Hotel_Booking_Logger::error("Seed cơ sở thất bại, dừng seeding: slug={$branchSlug}");
+                return null;
+            }
             $roomOrder = 0;
 
             foreach ($rooms as [$roomName, $roomSlug, $accent, $slots]) {
                 $roomOrder++;
-                $db->query($db->prepare(
+                $result = $db->query($db->prepare(
                     "INSERT INTO `{$roomsTable}` (branchId, name, slug, kiotvietRoomClassId, accentColor, sortOrder, active)
                      VALUES (%d, %s, %s, NULL, %s, %d, 1)",
                     $branchId,
@@ -147,6 +174,10 @@ final class Hotel_Booking_Site_Seeder {
                     $roomOrder
                 ));
                 $roomId = (int) $db->insert_id;
+                if ($result === false || $roomId <= 0) {
+                    Hotel_Booking_Logger::error("Seed phòng thất bại, dừng seeding: slug={$roomSlug} branchId={$branchId}");
+                    return null;
+                }
                 $roomIds[$roomSlug] = $roomId;
                 $slotOrder = 0;
 
@@ -154,7 +185,7 @@ final class Hotel_Booking_Site_Seeder {
                     $slotOrder++;
                     $start = $startHour * 60;
                     $end = $endHour * 60;
-                    $db->query($db->prepare(
+                    $result = $db->query($db->prepare(
                         "INSERT INTO `{$slotsTable}`
                          (roomId, label, startMinute, endMinute, crossesMidnight, isOvernight, price, sortOrder, active)
                          VALUES (%d, %s, %d, %d, %d, %d, %s, %d, 1)",
@@ -167,35 +198,53 @@ final class Hotel_Booking_Site_Seeder {
                         $price,
                         $slotOrder
                     ));
+                    if ($result === false) {
+                        Hotel_Booking_Logger::error("Seed ca thất bại, dừng seeding: roomId={$roomId} label={$label}");
+                        return null;
+                    }
                 }
             }
         }
         return $roomIds;
     }
 
-    /** @param array<string,int> $roomIds */
-    private static function insert_combo_rules(wpdb $db, array $roomIds): void {
+    /**
+     * @param array<string,int> $roomIds
+     * @return bool false nếu một insert thất bại giữa chừng — dừng ngay, không thử các
+     *     dòng còn lại, để maybe_seed() giữ nguyên cờ 'running' thay vì báo xong sai sự thật.
+     */
+    private static function insert_combo_rules(wpdb $db, array $roomIds): bool {
         $table = Hotel_Booking_Schema::table('hotel_site_combo_rules');
-        $insert = static function (string $scope, int $refId, int $count, string $percent) use ($db, $table): void {
-            $db->query($db->prepare(
+        $insert = static function (string $scope, int $refId, int $count, string $percent) use ($db, $table): bool {
+            $result = $db->query($db->prepare(
                 "INSERT INTO `{$table}` (scope, refId, slotCount, discountPercent) VALUES (%s, %d, %d, %s)",
                 $scope,
                 $refId,
                 $count,
                 $percent
             ));
+            if ($result === false) {
+                Hotel_Booking_Logger::error("Seed quy tắc combo thất bại, dừng seeding: scope={$scope} refId={$refId} slotCount={$count}");
+                return false;
+            }
+            return true;
         };
 
         foreach (self::DEFAULT_COMBO as $count => $percent) {
-            $insert(Hotel_Booking_Combo_Pricer::SCOPE_GLOBAL, 0, $count, $percent);
+            if (!$insert(Hotel_Booking_Combo_Pricer::SCOPE_GLOBAL, 0, $count, $percent)) {
+                return false;
+            }
         }
         foreach (self::ROOM_COMBO as $slug => $tiers) {
             if (!isset($roomIds[$slug])) {
                 continue;
             }
             foreach ($tiers as $count => $percent) {
-                $insert(Hotel_Booking_Combo_Pricer::SCOPE_ROOM, $roomIds[$slug], $count, $percent);
+                if (!$insert(Hotel_Booking_Combo_Pricer::SCOPE_ROOM, $roomIds[$slug], $count, $percent)) {
+                    return false;
+                }
             }
         }
+        return true;
     }
 }
