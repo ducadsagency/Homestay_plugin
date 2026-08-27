@@ -28,6 +28,13 @@ final class Hotel_Booking_Schema {
         'hotel_sync_state',
         'hotel_booking_addons',
         'hotel_plugin_order_discounts',
+        // Nhóm hotel_site_*: dữ liệu CỦA WEBSITE, không phải mirror KiotViet.
+        'hotel_site_branches',
+        'hotel_site_rooms',
+        'hotel_site_slots',
+        'hotel_site_combo_rules',
+        'hotel_site_bookings',
+        'hotel_site_booking_slots',
     ];
 
     /** Tên bảng đầy đủ, luôn dùng prefix động (db.md §2). */
@@ -158,7 +165,7 @@ KEY name (name),
 KEY isActive (isActive)
 ) {$charset};";
 
-        return $out + self::extension_statements($charset, $money);
+        return $out + self::extension_statements($charset, $money) + self::site_statements($charset, $money, $ratio);
     }
 
     /**
@@ -254,6 +261,121 @@ createdAt datetime NOT NULL,
 PRIMARY KEY  (id),
 KEY orderUuid (orderUuid),
 KEY ruleCode (ruleCode)
+) {$charset};";
+
+        return $out;
+    }
+
+    /**
+     * Danh mục và booking của chính website (spec 2026-08-27 §4).
+     *
+     * Khác hẳn nhóm mirror phía trên: không column nào ở đây đến từ tài liệu KiotViet,
+     * nên đặt tên theo quy ước của plugin và được phép đổi khi nghiệp vụ đổi.
+     *
+     * @return array<string,string>
+     */
+    private static function site_statements(string $charset, string $money, string $ratio): array {
+        $out = [];
+
+        $out['hotel_site_branches'] = "CREATE TABLE " . self::table('hotel_site_branches') . " (
+id bigint unsigned NOT NULL AUTO_INCREMENT,
+name varchar(190) NOT NULL,
+slug varchar(190) NOT NULL,
+kiotvietBranchId bigint unsigned NULL,
+sortOrder int NOT NULL DEFAULT 0,
+active tinyint(1) NOT NULL DEFAULT 1,
+PRIMARY KEY  (id),
+UNIQUE KEY slug (slug),
+KEY sortOrder (sortOrder)
+) {$charset};";
+
+        $out['hotel_site_rooms'] = "CREATE TABLE " . self::table('hotel_site_rooms') . " (
+id bigint unsigned NOT NULL AUTO_INCREMENT,
+branchId bigint unsigned NOT NULL,
+name varchar(190) NOT NULL,
+slug varchar(190) NOT NULL,
+kiotvietRoomClassId bigint unsigned NULL,
+accentColor varchar(32) NULL,
+sortOrder int NOT NULL DEFAULT 0,
+active tinyint(1) NOT NULL DEFAULT 1,
+PRIMARY KEY  (id),
+UNIQUE KEY branch_slug (branchId,slug),
+KEY branchId (branchId),
+KEY sortOrder (sortOrder)
+) {$charset};";
+
+        // startMinute/endMinute là phút tính từ 00:00. Ca qua đêm có endMinute <= startMinute
+        // và crossesMidnight = 1, nên không phải phân tích chuỗi giờ lúc tính toán.
+        $out['hotel_site_slots'] = "CREATE TABLE " . self::table('hotel_site_slots') . " (
+id bigint unsigned NOT NULL AUTO_INCREMENT,
+roomId bigint unsigned NOT NULL,
+label varchar(190) NOT NULL,
+startMinute smallint unsigned NOT NULL,
+endMinute smallint unsigned NOT NULL,
+crossesMidnight tinyint(1) NOT NULL DEFAULT 0,
+isOvernight tinyint(1) NOT NULL DEFAULT 0,
+price {$money} NOT NULL,
+sortOrder int NOT NULL DEFAULT 0,
+active tinyint(1) NOT NULL DEFAULT 1,
+PRIMARY KEY  (id),
+KEY roomId (roomId),
+KEY room_order (roomId,sortOrder)
+) {$charset};";
+
+        $out['hotel_site_combo_rules'] = "CREATE TABLE " . self::table('hotel_site_combo_rules') . " (
+id bigint unsigned NOT NULL AUTO_INCREMENT,
+scope varchar(16) NOT NULL,
+refId bigint unsigned NOT NULL DEFAULT 0,
+slotCount tinyint unsigned NOT NULL,
+discountPercent {$ratio} NOT NULL,
+PRIMARY KEY  (id),
+UNIQUE KEY scope_ref_count (scope,refId,slotCount)
+) {$charset};";
+
+        $out['hotel_site_bookings'] = "CREATE TABLE " . self::table('hotel_site_bookings') . " (
+uuid char(36) NOT NULL,
+code varchar(32) NOT NULL,
+branchId bigint unsigned NOT NULL,
+customerName varchar(190) NOT NULL,
+phone varchar(32) NOT NULL,
+email varchar(190) NULL,
+note text NULL,
+adultQuantity smallint unsigned NOT NULL DEFAULT 1,
+childQuantity smallint unsigned NOT NULL DEFAULT 0,
+checkInTime datetime NOT NULL,
+checkOutTime datetime NOT NULL,
+subtotal {$money} NOT NULL,
+discount {$money} NOT NULL,
+total {$money} NOT NULL,
+status varchar(16) NOT NULL,
+linesSnapshot longtext NULL,
+kiotvietOrderUuid char(36) NULL,
+syncError text NULL,
+idempotencyKey varchar(64) NOT NULL,
+createdAt datetime NOT NULL,
+updatedAt datetime NOT NULL,
+PRIMARY KEY  (uuid),
+UNIQUE KEY code (code),
+UNIQUE KEY idempotencyKey (idempotencyKey),
+KEY status (status),
+KEY branchId (branchId),
+KEY checkInTime (checkInTime),
+KEY phone (phone)
+) {$charset};";
+
+        // UNIQUE (roomId, slotId, slotDate) là cơ chế chống đặt trùng DUY NHẤT.
+        // Không có khoá ứng dụng nào ở tầng PHP; hai request đồng thời do MySQL phân xử.
+        $out['hotel_site_booking_slots'] = "CREATE TABLE " . self::table('hotel_site_booking_slots') . " (
+id bigint unsigned NOT NULL AUTO_INCREMENT,
+bookingUuid char(36) NOT NULL,
+roomId bigint unsigned NOT NULL,
+slotId bigint unsigned NOT NULL,
+slotDate date NOT NULL,
+price {$money} NOT NULL,
+PRIMARY KEY  (id),
+UNIQUE KEY room_slot_date (roomId,slotId,slotDate),
+KEY bookingUuid (bookingUuid),
+KEY slotDate (slotDate)
 ) {$charset};";
 
         return $out;
