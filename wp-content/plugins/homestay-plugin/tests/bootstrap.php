@@ -82,6 +82,14 @@ function sanitize_text_field(mixed $value): string {
     return trim(strip_tags((string) $value));
 }
 
+function __(string $text, string $domain = ''): string {
+    return $text;
+}
+
+function esc_html__(string $text, string $domain = ''): string {
+    return $text;
+}
+
 require_once HOTEL_BOOKING_DIR . 'includes/class-hotel-booking-autoloader.php';
 Hotel_Booking_Autoloader::register();
 

@@ -163,7 +163,11 @@
         request({
             branchId: branchId,
             from: root.dataset.from || '',
-            days: root.dataset.days || ''
+            days: root.dataset.days || '',
+            preview: config.preview && config.preview.enabled ? 1 : '',
+            previewRooms: config.preview && config.preview.enabled ? config.preview.rooms : '',
+            previewSlots: config.preview && config.preview.enabled ? config.preview.slots : '',
+            previewSeed: config.preview && config.preview.enabled ? config.preview.seed : ''
         }).then(function (schema) {
             if (ticket !== root.hbRequestId) {
                 return;

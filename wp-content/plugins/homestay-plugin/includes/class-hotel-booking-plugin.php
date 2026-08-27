@@ -25,6 +25,8 @@ final class Hotel_Booking_Plugin {
         Hotel_Booking_Scheduler::register();
         // Shortcode: chỉ nạp CSS/JS khi thực sự có mặt trên trang.
         Hotel_Booking_Shortcode::instance()->register();
+        // Đổ dữ liệu thật vào bốn filter mà Grid_Provider đã mở sẵn.
+        Hotel_Booking_Site_Catalog::register();
         Hotel_Booking_Grid_Shortcode::instance()->register();
 
         if (is_admin()) {

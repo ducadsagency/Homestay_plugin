@@ -50,6 +50,15 @@ final class Hotel_Booking_Grid_Controller extends Hotel_Booking_Rest_Controller 
                         && (int) $value >= 1
                         && (int) $value <= Hotel_Booking_Grid_Provider::MAX_DAYS,
                 ],
+                'preview' => [
+                    'required' => false,
+                    'type' => 'integer',
+                    'sanitize_callback' => 'absint',
+                    'validate_callback' => static fn($value): bool => in_array((int) $value, [0, 1], true),
+                ],
+                'previewRooms' => ['required' => false, 'type' => 'integer', 'sanitize_callback' => 'absint'],
+                'previewSlots' => ['required' => false, 'type' => 'integer', 'sanitize_callback' => 'absint'],
+                'previewSeed' => ['required' => false, 'type' => 'integer', 'sanitize_callback' => 'absint'],
             ],
         ]);
     }
@@ -63,11 +72,32 @@ final class Hotel_Booking_Grid_Controller extends Hotel_Booking_Rest_Controller 
                 return $limited;
             }
 
-            return $this->ok($this->provider->schema([
-                'branchId' => (string) $request->get_param('branchId'),
-                'from' => (string) $request->get_param('from'),
-                'days' => (int) $request->get_param('days'),
-            ]));
+            // Shortcode gắn nguồn xem thử lúc render rồi gỡ ngay. Không truyền cờ này
+            // xuống thì lần đổi chi nhánh sau đó trả về schema rỗng và bảng tự ẩn.
+            $preview = (int) $request->get_param('preview') === 1;
+            if ($preview) {
+                // Khoá có giá trị 0 bị loại hẳn khỏi mảng thay vì truyền 0 xuống, để
+                // attach() tự áp mặc định của nó (rooms=4, slots=3, seed=1) — nếu không,
+                // gọi /grid?preview=1 mà thiếu previewRooms sẽ bị kẹp còn 1 phòng thay vì
+                // 4, vì (int) null là 0 chứ không phải "không truyền gì".
+                $options = [
+                    'rooms' => (int) $request->get_param('previewRooms'),
+                    'slots' => (int) $request->get_param('previewSlots'),
+                    'seed' => (int) $request->get_param('previewSeed'),
+                ];
+                Hotel_Booking_Grid_Preview_Source::attach(array_filter($options));
+            }
+            try {
+                return $this->ok($this->provider->schema([
+                    'branchId' => (string) $request->get_param('branchId'),
+                    'from' => (string) $request->get_param('from'),
+                    'days' => (int) $request->get_param('days'),
+                ]));
+            } finally {
+                if ($preview) {
+                    Hotel_Booking_Grid_Preview_Source::detach();
+                }
+            }
         });
     }
 }

@@ -113,6 +113,17 @@ final class Hotel_Booking_Grid_Shortcode {
 
         $this->enqueue();
 
+        // Cờ xem thử là thuộc tính riêng của LẦN GỌI shortcode này, nên phải ghép vào
+        // config sau khi lấy bộ khung dùng chung, chứ không thể gộp cứng trong config().
+        $config = $this->config();
+        $config['preview'] = [
+            'enabled' => $preview,
+            'rooms' => (int) $atts['preview_rooms'],
+            'slots' => (int) $atts['preview_slots'],
+            'seed' => (int) $atts['preview_seed'],
+        ];
+        wp_localize_script(self::HANDLE_STORE, 'hotelBookingGrid', $config);
+
         $context = [
             'title' => (string) $atts['title'],
             'domId' => 'hb-grid-' . wp_unique_id(),
@@ -133,7 +144,6 @@ final class Hotel_Booking_Grid_Shortcode {
         $this->enqueued = true;
         wp_enqueue_style(self::HANDLE);
         wp_enqueue_script(self::HANDLE);
-        wp_localize_script(self::HANDLE_STORE, 'hotelBookingGrid', $this->config());
     }
 
     /**
@@ -149,6 +159,12 @@ final class Hotel_Booking_Grid_Shortcode {
             'nonce' => wp_create_nonce('wp_rest'),
             'locale' => str_replace('_', '-', get_locale()),
             'strings' => self::strings(),
+            'preview' => [
+                'enabled' => false,
+                'rooms' => 0,
+                'slots' => 0,
+                'seed' => 0,
+            ],
         ];
     }
 
