@@ -3,7 +3,7 @@
  * Đọc danh mục của website: cơ sở, phòng, ca, quy tắc combo, và các ô đã bị chiếm.
  *
  * Chỉ đọc. Ghi danh mục là việc của màn quản trị, ghi booking là việc của
- * Hotel_Booking_Site_Booking_Repository.
+ * repository booking riêng.
  */
 defined('ABSPATH') || exit;
 
