@@ -164,10 +164,14 @@
             branchId: branchId,
             from: root.dataset.from || '',
             days: root.dataset.days || '',
-            preview: config.preview && config.preview.enabled ? 1 : '',
-            previewRooms: config.preview && config.preview.enabled ? config.preview.rooms : '',
-            previewSlots: config.preview && config.preview.enabled ? config.preview.slots : '',
-            previewSeed: config.preview && config.preview.enabled ? config.preview.seed : ''
+            // Cờ xem thử đọc từ data-attribute của CHÍNH root này, không phải từ config
+            // toàn trang: config chỉ nạp một lần cho cả trang, còn một trang có thể có
+            // nhiều bảng lịch (một bảng thật, một bảng xem thử). Đọc từ config sẽ khiến
+            // bảng render sau cùng đè cờ xem thử lên mọi bảng khác trên cùng trang.
+            preview: root.dataset.preview || '',
+            previewRooms: root.dataset.previewRooms || '',
+            previewSlots: root.dataset.previewSlots || '',
+            previewSeed: root.dataset.previewSeed || ''
         }).then(function (schema) {
             if (ticket !== root.hbRequestId) {
                 return;

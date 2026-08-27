@@ -83,7 +83,10 @@ final class Hotel_Booking_Grid_Shortcode {
             'preview_seed' => '1',
         ], is_array($atts) ? $atts : [], self::TAG);
 
-        // Nguồn xem thử là tuỳ chọn và tự gỡ hook ngay sau khi dựng xong schema.
+        // Nguồn xem thử là tuỳ chọn và tự gỡ hook ngay sau khi dựng xong schema. Gỡ
+        // trong finally: nếu schema() ném lỗi, hook xem thử vẫn phải tháo ra ngay, nếu
+        // không nó nằm lại suốt phần đời còn lại của request và làm rò rỉ dữ liệu bịa
+        // vào bất cứ thứ gì render sau đó (cùng lỗi đã chặn ở Grid_Controller::grid()).
         $preview = self::flag($atts['preview']);
         if ($preview) {
             Hotel_Booking_Grid_Preview_Source::attach([
@@ -93,36 +96,27 @@ final class Hotel_Booking_Grid_Shortcode {
             ]);
         }
 
-        // Kẹp một lần rồi dùng chung cho cả provider lẫn data-attribute. Trước đây view
-        // in ra giá trị thô của người dùng, nên days="90" hoặc from sai định dạng vẫn
-        // render đúng lần đầu nhưng lần đổi chi nhánh sau lại bị route /grid từ chối.
-        $range = Hotel_Booking_Grid_Provider::normalize_range(
-            (string) $atts['from'],
-            (int) $atts['days']
-        );
+        try {
+            // Kẹp một lần rồi dùng chung cho cả provider lẫn data-attribute. Trước đây view
+            // in ra giá trị thô của người dùng, nên days="90" hoặc from sai định dạng vẫn
+            // render đúng lần đầu nhưng lần đổi chi nhánh sau lại bị route /grid từ chối.
+            $range = Hotel_Booking_Grid_Provider::normalize_range(
+                (string) $atts['from'],
+                (int) $atts['days']
+            );
 
-        $schema = (new Hotel_Booking_Grid_Provider())->schema([
-            'branchId' => (string) $atts['branch'],
-            'from' => $range['from'],
-            'days' => $range['days'],
-        ]);
-
-        if ($preview) {
-            Hotel_Booking_Grid_Preview_Source::detach();
+            $schema = (new Hotel_Booking_Grid_Provider())->schema([
+                'branchId' => (string) $atts['branch'],
+                'from' => $range['from'],
+                'days' => $range['days'],
+            ]);
+        } finally {
+            if ($preview) {
+                Hotel_Booking_Grid_Preview_Source::detach();
+            }
         }
 
         $this->enqueue();
-
-        // Cờ xem thử là thuộc tính riêng của LẦN GỌI shortcode này, nên phải ghép vào
-        // config sau khi lấy bộ khung dùng chung, chứ không thể gộp cứng trong config().
-        $config = $this->config();
-        $config['preview'] = [
-            'enabled' => $preview,
-            'rooms' => (int) $atts['preview_rooms'],
-            'slots' => (int) $atts['preview_slots'],
-            'seed' => (int) $atts['preview_seed'],
-        ];
-        wp_localize_script(self::HANDLE_STORE, 'hotelBookingGrid', $config);
 
         $context = [
             'title' => (string) $atts['title'],
@@ -130,6 +124,16 @@ final class Hotel_Booking_Grid_Shortcode {
             'schema' => $schema,
             'days' => $range['days'],
             'from' => $range['from'],
+            // Cờ xem thử là thuộc tính riêng của LẦN RENDER này, không phải cấu hình
+            // toàn trang: một trang có thể có nhiều bảng lịch (một bảng thật, một bảng
+            // xem thử), và config toàn cục chỉ nạp MỘT LẦN cho cả trang (xem enqueue()).
+            // Nhét cờ xem thử vào đó khiến bảng render sau cùng đè cờ của mọi bảng khác
+            // trên cùng trang. Đi qua data-attribute của chính root này, giống hệt
+            // data-from/data-days, để mỗi bảng tự mang đúng cờ của nó khi gọi lại /grid.
+            'preview' => $preview,
+            'previewRooms' => (int) $atts['preview_rooms'],
+            'previewSlots' => (int) $atts['preview_slots'],
+            'previewSeed' => (int) $atts['preview_seed'],
         ];
 
         ob_start();
@@ -144,6 +148,7 @@ final class Hotel_Booking_Grid_Shortcode {
         $this->enqueued = true;
         wp_enqueue_style(self::HANDLE);
         wp_enqueue_script(self::HANDLE);
+        wp_localize_script(self::HANDLE_STORE, 'hotelBookingGrid', $this->config());
     }
 
     /**
@@ -159,12 +164,6 @@ final class Hotel_Booking_Grid_Shortcode {
             'nonce' => wp_create_nonce('wp_rest'),
             'locale' => str_replace('_', '-', get_locale()),
             'strings' => self::strings(),
-            'preview' => [
-                'enabled' => false,
-                'rooms' => 0,
-                'slots' => 0,
-                'seed' => 0,
-            ],
         ];
     }
 

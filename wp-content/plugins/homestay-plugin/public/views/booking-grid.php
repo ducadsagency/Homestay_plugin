@@ -18,12 +18,20 @@ $hb_schema = (string) wp_json_encode(
     $context['schema'],
     JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE
 );
+// Cờ xem thử đi theo ĐÚNG root này qua data-attribute, không qua config toàn trang: một
+// trang có thể có nhiều bảng lịch, mỗi bảng phải tự mang cờ của chính nó khi JS gọi lại
+// /grid. Tắt xem thử thì in thuộc tính rỗng — request() phía JS tự bỏ khoá rỗng.
+$hb_preview = !empty($context['preview']);
 ?>
 <div class="hb-grid"
      id="<?php echo esc_attr($hb_id); ?>"
      data-hb-grid
      data-from="<?php echo esc_attr((string) $context['from']); ?>"
-     data-days="<?php echo esc_attr((string) $context['days']); ?>">
+     data-days="<?php echo esc_attr((string) $context['days']); ?>"
+     data-preview="<?php echo esc_attr($hb_preview ? '1' : ''); ?>"
+     data-preview-rooms="<?php echo esc_attr($hb_preview ? (string) $context['previewRooms'] : ''); ?>"
+     data-preview-slots="<?php echo esc_attr($hb_preview ? (string) $context['previewSlots'] : ''); ?>"
+     data-preview-seed="<?php echo esc_attr($hb_preview ? (string) $context['previewSeed'] : ''); ?>">
 
     <?php // JSON đã escape < > & ' " thành \u00XX nên không thoát ra khỏi thẻ script được. ?>
     <script type="application/json" data-hb-grid-schema><?php echo $hb_schema; ?></script>
