@@ -138,4 +138,63 @@ $currentStatus = $filters['status'];
             </div>
         </div>
     <?php endif; ?>
+
+    <?php /* Đơn đặt từ website — đọc từ hotel_site_bookings, không phải bảng gương KiotViet. */ ?>
+    <h2><?php esc_html_e('Đơn đặt từ website', 'homestay-plugin'); ?></h2>
+    <p class="description">
+        <?php esc_html_e('Đơn "Chờ đối soát" là đơn đã giữ chỗ nhưng chưa rõ KiotViet có nhận hay không — giữ nguyên chỗ cho tới khi xác minh xong, đừng xoá thủ công.', 'homestay-plugin'); ?>
+    </p>
+
+    <ul class="subsubsub">
+        <?php foreach ($context['siteStatuses'] as $key => $label) : ?>
+            <li>
+                <a href="<?php echo esc_url(add_query_arg('siteStatus', $key, $context['bookingsUrl'])); ?>"
+                   class="<?php echo $context['siteStatus'] === $key ? 'current' : ''; ?>">
+                    <?php echo esc_html($label); ?>
+                </a>
+            </li>
+        <?php endforeach; ?>
+    </ul>
+
+    <table class="widefat striped">
+        <thead>
+            <tr>
+                <th><?php esc_html_e('Mã đơn', 'homestay-plugin'); ?></th>
+                <th><?php esc_html_e('Khách', 'homestay-plugin'); ?></th>
+                <th><?php esc_html_e('Nhận phòng', 'homestay-plugin'); ?></th>
+                <th><?php esc_html_e('Tổng tiền', 'homestay-plugin'); ?></th>
+                <th><?php esc_html_e('Trạng thái', 'homestay-plugin'); ?></th>
+                <th><?php esc_html_e('Lỗi đồng bộ', 'homestay-plugin'); ?></th>
+            </tr>
+        </thead>
+        <tbody>
+            <?php if ($context['siteBookings'] === []) : ?>
+                <tr><td colspan="6"><?php esc_html_e('Chưa có đơn nào.', 'homestay-plugin'); ?></td></tr>
+            <?php endif; ?>
+            <?php foreach ($context['siteBookings'] as $booking) : ?>
+                <tr>
+                    <td><code><?php echo esc_html((string) $booking['code']); ?></code></td>
+                    <td>
+                        <?php echo esc_html((string) $booking['customerName']); ?><br>
+                        <small><?php echo esc_html((string) $booking['phone']); ?></small>
+                    </td>
+                    <td><?php echo esc_html(Hotel_Booking_Bookings_Page::site_time((string) $booking['checkInTime'])); ?></td>
+                    <td><?php echo esc_html(Hotel_Booking_Bookings_Page::money((float) $booking['total'])); ?></td>
+                    <td><?php echo esc_html(Hotel_Booking_Bookings_Page::site_status_label((string) $booking['status'])); ?></td>
+                    <td>
+                        <?php if ((string) $booking['syncError'] !== '') : ?>
+                            <span class="hotel-booking-warning"><?php echo esc_html((string) $booking['syncError']); ?></span>
+                        <?php endif; ?>
+                    </td>
+                </tr>
+            <?php endforeach; ?>
+        </tbody>
+    </table>
+    <p class="description">
+        <?php echo esc_html(sprintf(
+            /* translators: %s: số đơn tối đa hiện trên bảng */
+            __('Chỉ hiện %s đơn mới nhất. Bảng này để trực đơn mới, không phải để tra cứu lịch sử.', 'homestay-plugin'),
+            number_format_i18n($context['siteLimit'])
+        )); ?>
+    </p>
 </div>

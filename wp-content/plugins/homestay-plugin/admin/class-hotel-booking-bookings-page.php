@@ -13,6 +13,13 @@ final class Hotel_Booking_Bookings_Page {
     public const ACTION_RESYNC = 'hotel_booking_resync_order';
     private const PER_PAGE = 20;
 
+    /**
+     * Số đơn website hiện tối đa. Chưa phân trang: danh sách này để trực người mới đặt
+     * trong ngày, không phải để tra cứu lịch sử. recent() tự kẹp trần ở 200 nên đổi số
+     * này lên cao hơn 200 cũng không có tác dụng.
+     */
+    private const SITE_LIMIT = 50;
+
     private static ?self $instance = null;
 
     public static function instance(): self {
@@ -99,6 +106,23 @@ final class Hotel_Booking_Bookings_Page {
             'statusLabels' => self::status_labels(),
             'hasAnyData' => $total > 0 || self::has_filters($filters),
         ];
+
+        /*
+         * Đơn đặt từ website nằm ở nhóm bảng hotel_site_* — nguồn sự thật của web, tách
+         * hẳn khỏi bảng gương KiotViet phía trên. Hai danh sách cố ý dùng hai bộ lọc và
+         * hai tham số query riêng (siteStatus vs filters) để lọc bên này không âm thầm
+         * đổi bên kia.
+         */
+        $siteStatus = isset($_GET['siteStatus']) ? sanitize_key(wp_unslash($_GET['siteStatus'])) : '';
+        $context['siteStatus'] = $siteStatus;
+        $context['siteStatuses'] = self::site_status_labels();
+        $context['siteBookings'] = Hotel_Booking_Site_Booking_Repository::make()->recent([
+            'status' => $siteStatus,
+            'limit' => self::SITE_LIMIT,
+        ]);
+        $context['siteLimit'] = self::SITE_LIMIT;
+        $context['bookingsUrl'] = Hotel_Booking_Admin::url(Hotel_Booking_Admin::PAGE);
+
         require HOTEL_BOOKING_DIR . 'admin/views/bookings-list.php';
     }
 
@@ -183,5 +207,48 @@ final class Hotel_Booking_Bookings_Page {
 
     public static function money(float $amount): string {
         return number_format_i18n($amount, 0) . ' ₫';
+    }
+
+    /**
+     * Nhãn trạng thái đơn website. Khoá rỗng là "tất cả" của bộ lọc, KHÔNG phải một
+     * trạng thái thật — nên tra nhãn cho một đơn phải dùng site_status_label(), đừng
+     * tra thẳng vào mảng này (đơn có status rỗng sẽ hiện nhầm thành "Tất cả").
+     *
+     * @return array<string,string>
+     */
+    public static function site_status_labels(): array {
+        return [
+            '' => __('Tất cả', 'homestay-plugin'),
+            Hotel_Booking_Site_Booking_Repository::STATUS_CONFIRMED => __('Đã xác nhận', 'homestay-plugin'),
+            Hotel_Booking_Site_Booking_Repository::STATUS_UNKNOWN => __('Chờ đối soát', 'homestay-plugin'),
+            Hotel_Booking_Site_Booking_Repository::STATUS_FAILED => __('Hỏng', 'homestay-plugin'),
+            Hotel_Booking_Site_Booking_Repository::STATUS_PENDING => __('Đang xử lý', 'homestay-plugin'),
+        ];
+    }
+
+    /** Nhãn của MỘT đơn. Chuỗi rỗng không tra được, trả về nguyên trạng thái thô. */
+    public static function site_status_label(string $status): string {
+        if ($status === '') {
+            return $status;
+        }
+        return self::site_status_labels()[$status] ?? $status;
+    }
+
+    /**
+     * Định dạng mốc giờ của đơn website.
+     *
+     * CẨN THẬN: checkInTime trong hotel_site_bookings là GIỜ TƯỜNG THUẬT CỦA WEB
+     * (wp_timezone()), không phải UTC — xem bình luận tại
+     * Hotel_Booking_Site_Booking_Service::booking_row(). Nên KHÔNG được đưa thẳng vào
+     * wp_date()/mysql2date() với giả định UTC: chúng sẽ cộng thêm một lần lệch múi giờ
+     * nữa và hiện sai giờ. Ở đây dựng lại DateTimeImmutable với đúng wp_timezone() rồi
+     * mới format, tức chỉ đổi CÁCH VIẾT chứ không đổi thời điểm.
+     */
+    public static function site_time(string $value): string {
+        $parsed = DateTimeImmutable::createFromFormat('Y-m-d H:i:s', $value, wp_timezone());
+        if (!$parsed instanceof DateTimeImmutable) {
+            return $value;
+        }
+        return wp_date(get_option('date_format') . ' ' . get_option('time_format'), $parsed->getTimestamp());
     }
 }
