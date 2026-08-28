@@ -16,8 +16,15 @@
  *
  * Mọi handler ghi đều kiểm TOÀN BỘ dữ liệu gửi lên trước, chỉ ghi khi sạch lỗi — không
  * "continue" bỏ qua dòng hỏng rồi vẫn báo "Đã lưu." (task-12-addendum.md mục A3). Lỗi được
- * truyền qua transient theo user hiện tại thay vì nhét vào query string, vì danh sách lỗi
- * có thể dài và chứa ký tự cần escape.
+ * truyền qua transient theo user hiện tại CỘNG một token ngẫu nhiên trong query string
+ * (?hb_err=...): token phân biệt các LƯỢT submit khác nhau của CÙNG một user, để hai tab
+ * cùng người dùng không đọc/xoá nhầm lỗi của nhau (task-12-fix mục F2; xem fail()/
+ * consume_errors()). Chỉ token, không phải danh sách lỗi, đi vào query string.
+ *
+ * Ghi nhiều dòng (save_slots/save_combo) được bọc trong START TRANSACTION/COMMIT — mất kết
+ * nối giữa chừng thì ROLLBACK, không để lại sortOrder trùng/thủng (task-12-fix mục F1; xem
+ * transactional_write()). Transaction chỉ có tác dụng nếu bảng dùng engine InnoDB — xem ghi
+ * chú tại transactional_write().
  */
 defined('ABSPATH') || exit;
 
@@ -141,10 +148,17 @@ final class Hotel_Booking_Catalog_Page {
 
         $submitted = is_array($_POST['slots'] ?? null) ? wp_unslash($_POST['slots']) : [];
 
-        // Form luôn render TRỌN VẸN danh sách ca của phòng (repository quản trị không lọc
-        // active). Nếu id gửi lên không khớp id thật 1:1 thì có khả năng một tab cũ đang
-        // sửa trên dữ liệu đã lệch (ca vừa được thêm/xoá ở nơi khác) — từ chối thay vì đánh
-        // lại sortOrder trên một tập thiếu, vì đó chính là cách A4 mô tả đã hỏng.
+        // So khớp CHỈ phát hiện lệch TẬP ID — tức khi cấu trúc bảng ca đổi (ca bị thêm/xoá ở
+        // nơi khác) trong lúc tab này đang mở form. Task 12 không có màn thêm/xoá ca nên
+        // nhánh này gần như không bao giờ kích hoạt trong thực tế.
+        //
+        // ĐÂY KHÔNG PHẢI cơ chế chống lost update / chống race giữa hai tab. Nếu hai tab
+        // cùng mở, cùng sửa CÙNG một tập ca (id khớp nhau tuyệt đối, chỉ khác giá trị các
+        // trường), cả hai đều qua được so khớp này — ai bấm "Lưu" SAU sẽ ghi đè giá trị của
+        // ai bấm TRƯỚC mà không có cảnh báo nào (lost update kinh điển). Chặn lost update
+        // thật đòi một cột version (optimistic locking) hoặc khoá bi quan — không có trong
+        // lượt này (task-12-fix mục F5: mô tả "so khớp tập id để chống race giữa hai tab" ở
+        // báo cáo lượt trước là SAI, sửa lại nhận định ở đây).
         $expectedIds = array_map(static fn(array $slot): int => (int) $slot['id'], $room['slots']);
         sort($expectedIds);
         $submittedIds = array_map('absint', array_keys($submitted));
@@ -199,7 +213,12 @@ final class Hotel_Booking_Catalog_Page {
             }
 
             try {
-                $price = Hotel_Booking_Money::from(sanitize_text_field($slot['price'] ?? '0'));
+                // Chuẩn hoá dấu phẩy thập phân kiểu Việt Nam ("12,5") trước khi đưa vào
+                // Money::from() — lớp đó chỉ nhận dấu chấm (task-12-fix mục F3). Sửa ở đây,
+                // KHÔNG sửa Hotel_Booking_Money — lớp dùng chung nhiều nơi.
+                $price = Hotel_Booking_Money::from(
+                    self::normalize_decimal_comma(sanitize_text_field($slot['price'] ?? '0'))
+                );
             } catch (InvalidArgumentException $error) {
                 $errors[] = sprintf(
                     /* translators: %d: id nội bộ của ca */
@@ -248,33 +267,69 @@ final class Hotel_Booking_Catalog_Page {
         // không thủng, không trùng. "Liền kề" ở Combo_Pricer::runs() và ràng buộc chọn ô ở
         // Site_Booking_Service::book() (dòng ~422) đều so sortOrder LIÊN TIẾP, không so giờ
         // giấc — thủng một số là hai ca sát nhau bị coi là không liền kề (task-12-addendum.md
-        // mục A4). Sắp theo thứ tự admin yêu cầu rồi đánh số lại trọn gói, không đánh dở dang.
+        // mục A4). renumber() sắp theo thứ tự admin yêu cầu rồi đánh số lại trọn gói MỘT LẦN
+        // trong bộ nhớ trước khi chạm DB — không đánh dở dang (task-12-fix mục F4: tách thuần
+        // tuý để test được, xem tests/unit/CatalogPageRenumberTest.php).
+        $ordered = self::renumber($valid);
+
+        global $wpdb;
+        $table = Hotel_Booking_Schema::table('hotel_site_slots');
+        // Vòng ghi N câu UPDATE rời rạc — không transaction thì mất kết nối giữa chừng (ví
+        // dụ ghi xong ca #1, #2 rồi đứt ở #3) để lại DB vi phạm đúng bất biến 1..N liên tục
+        // ở trên: ca chưa ghi giữ sortOrder CŨ, có thể trùng với sortOrder MỚI của ca đã ghi
+        // (task-12-fix mục F1). transactional_write() ROLLBACK và báo lỗi ghi DB (không phải
+        // "Đã lưu.") nếu bất kỳ câu nào trả về false.
+        $this->transactional_write(function () use ($wpdb, $table, $ordered, $roomId): bool {
+            foreach ($ordered as $slot) {
+                $result = $wpdb->query($wpdb->prepare(
+                    "UPDATE `{$table}` SET label = %s, startMinute = %d, endMinute = %d, crossesMidnight = %d,
+                     isOvernight = %d, price = %s, sortOrder = %d, active = %d WHERE id = %d AND roomId = %d",
+                    $slot['label'],
+                    $slot['startMinute'],
+                    $slot['endMinute'],
+                    $slot['crossesMidnight'],
+                    $slot['isOvernight'],
+                    $slot['price'],
+                    $slot['sortOrder'],
+                    $slot['active'],
+                    $slot['id'],
+                    $roomId
+                ));
+                if ($result === false) {
+                    return false;
+                }
+            }
+            return true;
+        }, ['room' => $roomId]);
+
+        $this->redirect(['room' => $roomId]);
+    }
+
+    /**
+     * Sắp $valid theo requestedOrder (thứ tự admin nhập ở cột "Thứ tự"), lấy id làm tiêu chí
+     * phân xử khi trùng, rồi đánh lại sortOrder thành dãy 1..N liên tục bắt đầu từ 1. THUẦN
+     * TUÝ: không đọc $wpdb/$_POST/superglobal nào — chỉ nhận mảng đã qua validate và trả mảng
+     * mới, không sửa $valid tại chỗ (task-12-fix mục F4).
+     *
+     * Bất biến đảm bảo: với MỌI $valid (kể cả requestedOrder trùng nhau hoặc có lỗ hổng số),
+     * kết quả luôn có sortOrder là dãy 1..N liên tục, không thủng, không trùng — vì
+     * Site_Booking_Service::book() (:422) và Combo_Pricer::runs() (:85) định nghĩa "liền kề"
+     * bằng đúng tính liên tục này, không phải theo giờ giấc.
+     *
+     * @param array<int,array{id:int,requestedOrder:int}&array<string,mixed>> $valid
+     * @return array<int,array<string,mixed>> cùng phần tử, đã có thêm khoá 'sortOrder' (int, 1..N)
+     */
+    public static function renumber(array $valid): array {
         usort($valid, static function (array $a, array $b): int {
             $cmp = $a['requestedOrder'] <=> $b['requestedOrder'];
             return $cmp !== 0 ? $cmp : $a['id'] <=> $b['id'];
         });
 
-        global $wpdb;
-        $table = Hotel_Booking_Schema::table('hotel_site_slots');
         $order = 0;
-        foreach ($valid as $slot) {
-            $order++;
-            $wpdb->query($wpdb->prepare(
-                "UPDATE `{$table}` SET label = %s, startMinute = %d, endMinute = %d, crossesMidnight = %d,
-                 isOvernight = %d, price = %s, sortOrder = %d, active = %d WHERE id = %d AND roomId = %d",
-                $slot['label'],
-                $slot['startMinute'],
-                $slot['endMinute'],
-                $slot['crossesMidnight'],
-                $slot['isOvernight'],
-                $slot['price'],
-                $order,
-                $slot['active'],
-                $slot['id'],
-                $roomId
-            ));
-        }
-        $this->redirect(['room' => $roomId]);
+        return array_map(static function (array $slot) use (&$order): array {
+            $slot['sortOrder'] = ++$order;
+            return $slot;
+        }, $valid);
     }
 
     public function save_combo(): void {
@@ -304,7 +359,11 @@ final class Hotel_Booking_Catalog_Page {
             }
 
             try {
-                $percent = Hotel_Booking_Money::from(sanitize_text_field($rule['discountPercent'] ?? '0'));
+                // Chuẩn hoá dấu phẩy thập phân kiểu Việt Nam ("12,5") — cùng lý do với giá
+                // ca trong save_slots() (task-12-fix mục F3).
+                $percent = Hotel_Booking_Money::from(
+                    self::normalize_decimal_comma(sanitize_text_field($rule['discountPercent'] ?? '0'))
+                );
             } catch (InvalidArgumentException $error) {
                 $errors[] = __('Phần trăm giảm không hợp lệ.', 'homestay-plugin');
                 continue;
@@ -343,16 +402,26 @@ final class Hotel_Booking_Catalog_Page {
 
         global $wpdb;
         $table = Hotel_Booking_Schema::table('hotel_site_combo_rules');
-        foreach ($valid as $rule) {
-            $wpdb->query($wpdb->prepare(
-                "INSERT INTO `{$table}` (scope, refId, slotCount, discountPercent) VALUES (%s, %d, %d, %s)
-                 ON DUPLICATE KEY UPDATE discountPercent = VALUES(discountPercent)",
-                $rule['scope'],
-                $rule['refId'],
-                $rule['slotCount'],
-                $rule['discountPercent']
-            ));
-        }
+        // Cùng lý do với save_slots(): N câu INSERT rời rạc không transaction thì mất kết
+        // nối giữa chừng để lại một phần quy tắc được ghi, phần còn lại giữ giá trị cũ, mà
+        // admin vẫn thấy "Đã lưu." (task-12-fix mục F1).
+        $this->transactional_write(function () use ($wpdb, $table, $valid): bool {
+            foreach ($valid as $rule) {
+                $result = $wpdb->query($wpdb->prepare(
+                    "INSERT INTO `{$table}` (scope, refId, slotCount, discountPercent) VALUES (%s, %d, %d, %s)
+                     ON DUPLICATE KEY UPDATE discountPercent = VALUES(discountPercent)",
+                    $rule['scope'],
+                    $rule['refId'],
+                    $rule['slotCount'],
+                    $rule['discountPercent']
+                ));
+                if ($result === false) {
+                    return false;
+                }
+            }
+            return true;
+        }, ['tab' => self::TAB_COMBO]);
+
         $this->redirect(['tab' => self::TAB_COMBO]);
     }
 
@@ -375,6 +444,61 @@ final class Hotel_Booking_Catalog_Page {
             ['tab' => self::TAB_COMBO, 'saved' => 1]
         ));
         exit;
+    }
+
+    /**
+     * Chạy $write bên trong START TRANSACTION/COMMIT; ROLLBACK và đi vào đường lỗi (giống
+     * fail(), KHÔNG báo "Đã lưu.") nếu $write trả về false — nghĩa là một trong các
+     * $wpdb->query() bên trong nó đã trả về false, tức lỗi ghi CSDL thật (wp-includes/
+     * class-wpdb.php:2212-2216 — query() trả false khi thất bại, khác với 0 hàng bị ảnh
+     * hưởng). Trước bản vá này, save_slots()/save_combo() chạy N câu UPDATE/INSERT rời rạc
+     * không transaction và không kiểm giá trị trả về — mất kết nối giữa chừng để lại DB ở
+     * trạng thái ghi dở dang (ví dụ sortOrder trùng/thủng), trong khi redirect() vẫn chạy vô
+     * điều kiện và hiện "Đã lưu." (task-12-fix mục F1).
+     *
+     * LƯU Ý VỀ ENGINE: transaction chỉ có tác dụng thật nếu bảng dùng InnoDB. Đã kiểm
+     * includes/database/class-hotel-booking-schema.php — DDL của hotel_site_slots và
+     * hotel_site_combo_rules KHÔNG có "ENGINE=InnoDB" (chỉ nối {$charset} từ
+     * $wpdb->get_charset_collate(), không có mệnh đề ENGINE nào trong toàn bộ file). Kết quả
+     * phụ thuộc default_storage_engine của MySQL/MariaDB lúc dbDelta() tạo bảng — mặc định là
+     * InnoDB từ MySQL 5.5.5 (2010) nên đa số cài đặt hiện đại an toàn, nhưng nếu server nào
+     * đó cấu hình default khác thì START TRANSACTION/ROLLBACK ở đây là NO-OP IM LẶNG (MyISAM
+     * không hỗ trợ transaction, không báo lỗi, chỉ đơn giản không rollback được). KHÔNG sửa
+     * schema trong lượt fix này — ghi vào bàn giao.
+     *
+     * @param callable(): bool $write trả false nếu có $wpdb->query() lỗi giữa chừng
+     * @param array<string,mixed> $errorRedirectArgs
+     */
+    private function transactional_write(callable $write, array $errorRedirectArgs): void {
+        global $wpdb;
+        $wpdb->query('START TRANSACTION');
+        $ok = $write();
+        if (!$ok) {
+            $wpdb->query('ROLLBACK');
+            $this->fail(
+                [__('Lỗi ghi cơ sở dữ liệu — dữ liệu BẠN NHẬP hợp lệ nhưng chưa được lưu do sự cố kết nối/máy chủ, không phải do sai dữ liệu. Vui lòng thử lại.', 'homestay-plugin')],
+                $errorRedirectArgs
+            );
+            return; // fail() đã exit(); dòng return chỉ để rõ ý cho người đọc.
+        }
+        $wpdb->query('COMMIT');
+    }
+
+    /**
+     * Chuẩn hoá dấu phẩy thập phân kiểu Việt Nam ("12,5") thành dấu chấm ("12.5") trước khi
+     * đưa vào Hotel_Booking_Money::from() — lớp đó chỉ nhận regex có dấu chấm
+     * (includes/support/class-hotel-booking-money.php:41), và KHÔNG được sửa ở đây vì dùng
+     * chung nhiều nơi, đổi ngữ nghĩa parse ở đó rủi ro cao hơn ma sát này (task-12-fix F3).
+     *
+     * CHỈ đổi khi chuỗi có ĐÚNG MỘT dấu phẩy và KHÔNG có dấu chấm nào — "1.234,5" (kiểu phân
+     * cách hàng nghìn) bị BỎ QUA, để Money::from() từ chối như cũ thay vì đoán ý người nhập.
+     */
+    private static function normalize_decimal_comma(string $value): string {
+        $value = trim($value);
+        if (substr_count($value, ',') === 1 && !str_contains($value, '.')) {
+            return str_replace(',', '.', $value);
+        }
+        return $value;
     }
 
     private function branch_exists(int $id): bool {
@@ -408,18 +532,49 @@ final class Hotel_Booking_Catalog_Page {
      * Không ghi gì cả, giữ lỗi lại cho lần render tiếp theo rồi chuyển hướng — thay cho
      * kiểu "continue" im lặng nhưng vẫn báo Đã lưu của brief gốc (task-12-addendum.md A3).
      *
+     * Khoá transient khoá theo user (không rò lỗi sang user khác) CỘNG một token ngẫu nhiên
+     * sinh mới mỗi lần fail(), gắn vào query string (?hb_err=<token>) của URL chuyển hướng.
+     * Trước bản vá này khoá chỉ theo user — cùng một người mở hai tab (ví dụ tab phòng 5 vừa
+     * submit lỗi, tab phòng 8 tình cờ render trong cửa sổ ERROR_TTL) thì render() ở tab 8 đọc
+     * VÀ XOÁ nhầm transient của tab 5: tab 8 hiện nhầm lỗi, tab 5 khi redirect tới không thấy
+     * lỗi nào cũng không có "Đã lưu." — trang tải lại im lặng (task-12-fix mục F2). Token hoá
+     * theo LƯỢT submit nên hai tab không còn tranh nhau một transient.
+     *
+     * Dùng wp_generate_uuid4() thay vì wp_generate_password(): UUID4 sinh ra đúng cho việc
+     * này (định danh một lượt, không phải mật khẩu cho người gõ) — luôn là hex thường + dấu
+     * gạch ngang nên qua sanitize_key() ở consume_errors() không bị cắt mất ký tự, trong khi
+     * wp_generate_password() mặc định trộn hoa/thường/ký tự đặc biệt, phải truyền thêm tham
+     * số để tắt mới an toàn cho query string.
+     *
      * @param string[] $errors
      * @param array<string,mixed> $redirectArgs
      */
     private function fail(array $errors, array $redirectArgs): void {
-        set_transient(self::ERROR_TRANSIENT_PREFIX . get_current_user_id(), $errors, self::ERROR_TTL);
-        wp_safe_redirect(Hotel_Booking_Admin::url(Hotel_Booking_Admin::PAGE_CATALOG, $redirectArgs));
+        $token = wp_generate_uuid4();
+        set_transient(
+            self::ERROR_TRANSIENT_PREFIX . get_current_user_id() . '_' . $token,
+            $errors,
+            self::ERROR_TTL
+        );
+        wp_safe_redirect(Hotel_Booking_Admin::url(
+            Hotel_Booking_Admin::PAGE_CATALOG,
+            array_merge($redirectArgs, ['hb_err' => $token])
+        ));
         exit;
     }
 
-    /** Lấy lỗi của lần submit trước (nếu có) rồi xoá — chỉ hiện một lần. */
+    /**
+     * Lấy lỗi của lần submit trước rồi xoá — chỉ hiện một lần. Không có token hợp lệ trong
+     * query string (?hb_err=...) thì KHÔNG đọc transient nào, kể cả khi user hiện tại có một
+     * transient lỗi còn hạn từ tab khác — đây chính là phần sửa của F2: trước kia hàm này đọc
+     * thẳng theo user, không phân biệt lượt submit nào sinh ra lỗi đó.
+     */
     private function consume_errors(): array {
-        $key = self::ERROR_TRANSIENT_PREFIX . get_current_user_id();
+        $token = isset($_GET['hb_err']) ? sanitize_key(wp_unslash($_GET['hb_err'])) : '';
+        if ($token === '') {
+            return [];
+        }
+        $key = self::ERROR_TRANSIENT_PREFIX . get_current_user_id() . '_' . $token;
         $errors = get_transient($key);
         delete_transient($key);
         return is_array($errors) ? $errors : [];
