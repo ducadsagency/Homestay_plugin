@@ -56,6 +56,28 @@
         });
     }
 
+    /**
+     * Văn bản đọc cho khách sau khi gửi đơn.
+     *
+     * Ưu tiên data.message của máy chủ: nó đã viết đúng theo TỪNG trạng thái và đã dịch
+     * sẵn phía PHP (present() / on_order_created() / on_api_error() / on_unknown() của
+     * Hotel_Booking_Site_Booking_Service) — chuỗi cứng bên dưới chỉ là đường lui phòng khi
+     * phản hồi thiếu message, không phải nguồn sự thật.
+     */
+    function bookingResultText(data) {
+        if (data && data.message) {
+            return String(data.message);
+        }
+        var status = data && data.status;
+        var fallback = text.bookingPending;
+        if (status === 'confirmed') {
+            fallback = text.bookingSuccess;
+        } else if (status === 'failed') {
+            fallback = text.bookingFailed;
+        }
+        return ns.util.format(fallback || '', { code: (data && data.code) || '' });
+    }
+
     function mount(root) {
         if (root.dataset.hbMounted === '1') {
             return;
@@ -129,6 +151,119 @@
             }
         }
 
+        var guest = ns.createGuestPanel({
+            root: root,
+            onSubmit: function (values) {
+                submitBooking(values);
+            }
+        });
+
+        /** Gói lựa chọn hiện tại thành payload gửi REST — không gửi price/total/discount:
+         * máy chủ tự tính lại từ roomId/date/slotIds, giống hệt nguyên tắc của route
+         * /quote. Gửi giá từ client là mở đường cho khách sửa giá qua devtools. */
+        function selectionPayload() {
+            var keys = store.getSelection();
+            if (!keys.length) {
+                return null;
+            }
+            var first = keys[0].split('|');
+            return {
+                roomId: Number(first[0]),
+                date: first[2],
+                slotIds: keys.map(function (key) {
+                    return Number(key.split('|')[1]);
+                })
+            };
+        }
+
+        /**
+         * Gửi đơn lên REST /site-bookings.
+         *
+         * Idempotency-Key lấy từ values.idempotencyKey — panel sinh khoá này khi mở
+         * (booking-grid-guest.js), KHÔNG ghép từ nội dung đơn ở đây. Xem docblock
+         * newIdempotencyKey() bên đó để biết vì sao khoá nội dung khoá chặt khách vĩnh
+         * viễn sau một đơn 'failed'.
+         */
+        function submitBooking(values) {
+            var payload = selectionPayload();
+            if (!payload) {
+                return;
+            }
+            guest.setBusy(true);
+            fetch((config.restUrl || '') + 'site-bookings', {
+                method: 'POST',
+                credentials: 'same-origin',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-WP-Nonce': config.nonce || '',
+                    'Idempotency-Key': values.idempotencyKey || ''
+                },
+                body: JSON.stringify({
+                    roomId: payload.roomId,
+                    date: payload.date,
+                    slotIds: payload.slotIds,
+                    customerName: values.customerName,
+                    phone: values.phone,
+                    email: values.email,
+                    adultQuantity: values.adultQuantity,
+                    childQuantity: values.childQuantity,
+                    note: values.note
+                })
+            }).then(function (response) {
+                return response.json().then(function (json) {
+                    return { status: response.status, json: json };
+                });
+            }).then(function (result) {
+                guest.setBusy(false);
+
+                if (result.status === 409) {
+                    guest.close();
+                    announce(text.bookingConflict || '');
+                    store.clearSelection();
+                    reload(root, store, store.getBranchId());
+                    return;
+                }
+                if (result.status >= 400) {
+                    guest.setError((result.json && result.json.message) || text.networkError || '');
+                    return;
+                }
+
+                var data = (result.json && result.json.data) || {};
+                var message = bookingResultText(data);
+
+                /*
+                 * Phân nhánh theo data.status — KHÔNG theo mã HTTP. Máy chủ ánh xạ cả bốn
+                 * trạng thái: confirmed -> 201, pending/unknown -> 202, NHƯNG failed -> 200
+                 * (đơn đã xử lý xong, không phải lỗi tầng HTTP nên không kích hoạt retry tự
+                 * động của client). Vì vậy result.status >= 400 ở trên không bao giờ bắt
+                 * được failed — phải đọc data.status.
+                 *
+                 * failed nghĩa là KiotViet đã từ chối đơn: đơn đã chốt hỏng, ô đã được trả
+                 * lại cho người khác, khách không có đơn nào. Nếu gộp chung với pending/
+                 * unknown thì khách sẽ đọc "đơn đang chờ xác nhận, lễ tân sẽ gọi lại" và
+                 * ngồi đợi một cuộc gọi không bao giờ đến, trong khi ô đã mất — nên failed
+                 * phải hiện như một THẤT BẠI ngay trong panel (dùng lại role="alert" của
+                 * lỗi validate), không đóng panel êm như các trạng thái còn lại.
+                 */
+                if (data.status === 'failed') {
+                    guest.setError(message);
+                    return;
+                }
+
+                // confirmed / pending / unknown, và mọi giá trị lạ chưa từng biết tới (coi
+                // như "chưa xong" — đúng mặc định an toàn 202 của status_for() phía máy
+                // chủ) đều đã có đơn ghi nhận: đóng panel, đọc to bằng vùng thông báo chung
+                // của bảng rồi tải lại để ô chuyển màu đã đặt.
+                guest.close();
+                store.clearSelection();
+                announce(message);
+                reload(root, store, store.getBranchId());
+            }).catch(function () {
+                guest.setBusy(false);
+                guest.setError(text.networkError || '');
+            });
+        }
+
         var grid = components.BookingGrid(root.querySelector('[data-hb-board]'), store, onToggle, onSelectMany);
         var tabs = components.BranchTabs(root.querySelector('[data-hb-branches]'), store, function (branchId) {
             store.setBranchId(branchId);
@@ -140,7 +275,7 @@
                 store.clearSelection();
             },
             onBook: function (data) {
-                book(root, store, data);
+                book(root, store, guest, data);
             }
         });
         var promotions = components.PromotionBanner(root.querySelector('[data-hb-promotions]'), store);
@@ -229,12 +364,13 @@
     /**
      * Bàn giao lựa chọn cho bước tiếp theo.
      *
-     * Giao diện này cố ý KHÔNG tự tạo booking: nó phát một sự kiện DOM để luồng thanh
-     * toán (trang khác, popup, hoặc mã của theme) nhận lấy. Nhờ vậy đổi luồng đặt phòng
-     * không phải sửa bảng lịch.
+     * Sự kiện DOM vẫn phát trước tiên — cancelable: true — để theme nào muốn tự làm luồng
+     * riêng (trang khác, popup) vẫn chặn được bằng preventDefault(), y hệt trước đây. Nếu
+     * không bị chặn, tự mở panel nhập thông tin khách ngay tại đây thay vì điều hướng sang
+     * ctaUrl: trước đây nút "Đặt phòng" chỉ phát sự kiện rồi chuyển trang, nghĩa là chính
+     * bảng lịch không tự đặt được phòng — panel này khép kín luồng đó.
      */
-    function book(root, store, data) {
-        var schema = store.getSchema();
+    function book(root, store, guest, data) {
         var detail = {
             branchId: store.getBranchId(),
             selection: data.lines.map(function (line) {
@@ -267,9 +403,8 @@
             event.initCustomEvent('hotel-booking-grid:book', true, true, detail);
         }
 
-        var proceed = root.dispatchEvent(event);
-        if (proceed && schema.summary && schema.summary.ctaUrl) {
-            window.location.href = schema.summary.ctaUrl;
+        if (root.dispatchEvent(event)) {
+            guest.open();
         }
     }
 

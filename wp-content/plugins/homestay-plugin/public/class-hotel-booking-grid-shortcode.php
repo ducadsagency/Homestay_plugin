@@ -22,6 +22,7 @@ final class Hotel_Booking_Grid_Shortcode {
     private const HANDLE = 'hotel-booking-grid';
     private const HANDLE_STORE = 'hotel-booking-grid-store';
     private const HANDLE_COMPONENTS = 'hotel-booking-grid-components';
+    private const HANDLE_GUEST = 'hotel-booking-grid-guest';
 
     private static ?self $instance = null;
     private bool $enqueued = false;
@@ -59,10 +60,19 @@ final class Hotel_Booking_Grid_Shortcode {
             HOTEL_BOOKING_VERSION,
             true
         );
+        // Panel khách chỉ cần state của store (text, format), không cần components — tách
+        // riêng để không kéo theo toàn bộ mã vẽ bảng chỉ vì cần một cái form.
+        wp_register_script(
+            self::HANDLE_GUEST,
+            plugins_url('public/js/booking-grid-guest.js', HOTEL_BOOKING_FILE),
+            [self::HANDLE_STORE],
+            HOTEL_BOOKING_VERSION,
+            true
+        );
         wp_register_script(
             self::HANDLE,
             plugins_url('public/js/booking-grid.js', HOTEL_BOOKING_FILE),
-            [self::HANDLE_COMPONENTS],
+            [self::HANDLE_COMPONENTS, self::HANDLE_GUEST],
             HOTEL_BOOKING_VERSION,
             true
         );
@@ -213,6 +223,25 @@ final class Hotel_Booking_Grid_Shortcode {
             'promotionUpcoming' => __('Sắp diễn ra', 'homestay-plugin'),
             'promotionExpired' => __('Đã kết thúc', 'homestay-plugin'),
             'noPromotions' => __('Hiện chưa có chương trình khuyến mãi nào.', 'homestay-plugin'),
+            'guestTitle' => __('Thông tin người đặt', 'homestay-plugin'),
+            'guestName' => __('Họ và tên', 'homestay-plugin'),
+            'guestPhone' => __('Số điện thoại', 'homestay-plugin'),
+            'guestEmail' => __('Email (không bắt buộc)', 'homestay-plugin'),
+            'guestAdults' => __('Người lớn', 'homestay-plugin'),
+            'guestChildren' => __('Trẻ em', 'homestay-plugin'),
+            'guestNote' => __('Ghi chú', 'homestay-plugin'),
+            'guestSubmit' => __('Xác nhận đặt phòng', 'homestay-plugin'),
+            'guestCancel' => __('Huỷ', 'homestay-plugin'),
+            'guestRequired' => __('Vui lòng nhập họ tên và số điện thoại.', 'homestay-plugin'),
+            // Ba chuỗi dưới đây chỉ là ĐƯỜNG LUI: máy chủ luôn trả sẵn message riêng cho
+            // từng trạng thái (đã dịch, đúng ngữ cảnh) trong data.message, giao diện ưu
+            // tiên dùng chuỗi đó. Những chuỗi này chỉ dùng khi phản hồi thiếu message.
+            'bookingSuccess' => __('Đặt phòng thành công. Mã đơn của bạn là {code}.', 'homestay-plugin'),
+            'bookingPending' => __('Đơn đang chờ xác nhận. Mã đơn của bạn là {code}.', 'homestay-plugin'),
+            // failed KHÔNG được dùng chung chuỗi với bookingPending: đơn đã xử lý xong và
+            // hỏng hẳn, ô đã trả lại cho người khác — khách không có đơn nào để chờ.
+            'bookingFailed' => __('Đặt phòng không thành công. Mã đơn {code}, vui lòng liên hệ trực tiếp lễ tân để được hỗ trợ.', 'homestay-plugin'),
+            'bookingConflict' => __('Một số khung giờ vừa được người khác đặt mất. Bảng đã được cập nhật.', 'homestay-plugin'),
         ];
     }
 

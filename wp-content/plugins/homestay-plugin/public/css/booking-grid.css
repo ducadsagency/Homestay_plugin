@@ -809,3 +809,70 @@
         transform: none;
     }
 }
+
+/* -------------------------------------------------- panel thông tin khách */
+
+/* Panel thông tin khách — dùng chung biến màu của bảng (--hb-border, --hb-radius,
+ * --hb-err, --hb-err-bg…), không tự định nghĩa màu mới. */
+.hb-grid-guest {
+    margin-top: var(--hb-gap, 16px);
+    padding: 16px;
+    border: 1px solid var(--hb-border, #d7dbe0);
+    border-radius: var(--hb-radius, 8px);
+}
+
+.hb-grid-guest__title {
+    margin: 0 0 12px;
+}
+
+.hb-grid-guest__form {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+    gap: 12px;
+}
+
+.hb-grid-guest__field {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.hb-grid-guest__field--wide {
+    grid-column: 1 / -1;
+}
+
+.hb-grid-guest__input {
+    width: 100%;
+    padding: 8px;
+    border: 1px solid var(--hb-border, #d7dbe0);
+    border-radius: 4px;
+}
+
+.hb-grid-guest__actions {
+    grid-column: 1 / -1;
+    display: flex;
+    gap: 8px;
+}
+
+/* Dùng chung cho lỗi validate ("vui lòng nhập...") và thông báo đơn 'failed' — cả hai
+ * đều là một THẤT BẠI khách cần thấy ngay, không phải chữ thường lẫn vào nội dung panel.
+ * Cùng tông màu với .hb-grid__alert (banner lỗi tải bảng) để nhất quán trong toàn giao
+ * diện, không bịa bảng màu mới. */
+.hb-grid-guest__error {
+    margin: 12px 0 0;
+    padding: 10px 12px;
+    border: 1px solid var(--hb-border, #d7dbe0);
+    border-radius: var(--hb-radius, 8px);
+    background: var(--hb-err-bg, #fceceb);
+    color: var(--hb-err, #8a2424);
+    font-size: 14px;
+}
+
+.hb-grid-guest__error[hidden] {
+    display: none;
+}
+
+.hb-grid-guest.is-busy {
+    opacity: 0.6;
+    pointer-events: none;
+}
