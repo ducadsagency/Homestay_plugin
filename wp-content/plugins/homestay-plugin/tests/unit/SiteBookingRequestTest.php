@@ -69,4 +69,49 @@ final class SiteBookingRequestTest extends TestCase {
 
         Hotel_Booking_Site_Booking_Request::from_array(['adultQuantity' => 0] + self::valid());
     }
+
+    public function test_ten_dai_dung_190_ky_tu_duoc_chap_nhan(): void {
+        // Dùng ký tự có dấu (3 byte/ký tự trong UTF-8) để bắt lỗi nếu implementation lỡ đếm
+        // theo byte (strlen) thay vì theo ký tự (mb_strlen): 190 ký tự có dấu dài hơn 190
+        // byte rất nhiều, đếm sai kiểu sẽ từ chối oan một cái tên vẫn còn hợp lệ.
+        $name = str_repeat('ệ', 190);
+
+        $request = Hotel_Booking_Site_Booking_Request::from_array(['customerName' => $name] + self::valid());
+
+        self::assertSame($name, $request->customerName);
+    }
+
+    public function test_tu_choi_ten_vuot_qua_190_ky_tu(): void {
+        $this->expectException(InvalidArgumentException::class);
+
+        Hotel_Booking_Site_Booking_Request::from_array(['customerName' => str_repeat('ệ', 191)] + self::valid());
+    }
+
+    public function test_note_dai_dung_2000_ky_tu_duoc_chap_nhan(): void {
+        $note = str_repeat('ệ', 2000);
+
+        $request = Hotel_Booking_Site_Booking_Request::from_array(['note' => $note] + self::valid());
+
+        self::assertSame($note, $request->note);
+    }
+
+    public function test_tu_choi_note_vuot_qua_2000_ky_tu(): void {
+        $this->expectException(InvalidArgumentException::class);
+
+        Hotel_Booking_Site_Booking_Request::from_array(['note' => str_repeat('ệ', 2001)] + self::valid());
+    }
+
+    public function test_email_vuot_qua_190_ky_tu_bi_bo_ve_rong(): void {
+        // Ghép nhiều nhãn tên miền hợp lệ (mỗi nhãn <= 63 ký tự) để vượt 190 ký tự mà vẫn
+        // đúng định dạng email — tách bạch nguyên nhân "quá dài" khỏi nguyên nhân "sai định
+        // dạng" đã có test riêng ở trên. Email là tuỳ chọn nên không được làm hỏng cả đơn.
+        $localPart = str_repeat('a', 60);
+        $domain = str_repeat('b', 60) . '.' . str_repeat('c', 60) . '.' . str_repeat('d', 10) . '.com';
+        $email = $localPart . '@' . $domain;
+        self::assertGreaterThan(190, mb_strlen($email));
+
+        $request = Hotel_Booking_Site_Booking_Request::from_array(['email' => $email] + self::valid());
+
+        self::assertSame('', $request->email);
+    }
 }

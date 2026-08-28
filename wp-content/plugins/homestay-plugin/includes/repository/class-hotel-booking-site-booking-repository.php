@@ -97,7 +97,7 @@ final class Hotel_Booking_Site_Booking_Repository extends Hotel_Booking_Reposito
                 continue;
             }
 
-            $reason = $this->slot_taken($table, $roomId, $slotId, $slotDate) ? 'already_booked' : 'write_failed';
+            $reason = $this->slot_taken($table, $roomId, $slotId, $slotDate, $uuid) ? 'already_booked' : 'write_failed';
             $lost[] = [
                 'type' => 'slot',
                 'roomId' => $roomId,
@@ -109,13 +109,21 @@ final class Hotel_Booking_Site_Booking_Repository extends Hotel_Booking_Reposito
         return $lost;
     }
 
-    /** Có hàng nào đang thật sự chiếm đúng (roomId, slotId, slotDate) này hay không. */
-    private function slot_taken(string $table, int $roomId, int $slotId, string $slotDate): bool {
+    /**
+     * Có hàng nào đang thật sự chiếm đúng (roomId, slotId, slotDate) này hay không.
+     *
+     * Loại trừ bookingUuid của chính lời gọi hiện tại: hàm này chỉ được gọi khi INSERT IGNORE
+     * báo 0 hàng, và nếu chính uuid đang gọi đã từng ghi được ô này ở một lần chạy trước
+     * (ví dụ một luồng retry claim_slots() lại với cùng uuid), hàng đó KHÔNG phải bằng chứng
+     * "bị người khác chiếm" — không loại trừ sẽ khiến đơn tự báo mất ô của chính mình.
+     */
+    private function slot_taken(string $table, int $roomId, int $slotId, string $slotDate, string $uuid): bool {
         $exists = $this->db->get_var($this->db->prepare(
-            "SELECT 1 FROM `{$table}` WHERE roomId = %d AND slotId = %d AND slotDate = %s LIMIT 1",
+            "SELECT 1 FROM `{$table}` WHERE roomId = %d AND slotId = %d AND slotDate = %s AND bookingUuid <> %s LIMIT 1",
             $roomId,
             $slotId,
-            $slotDate
+            $slotDate,
+            $uuid
         ));
         return $exists !== null;
     }
