@@ -101,6 +101,24 @@ final class SiteBookingRequestTest extends TestCase {
         Hotel_Booking_Site_Booking_Request::from_array(['note' => str_repeat('ệ', 2001)] + self::valid());
     }
 
+    public function test_email_dai_dung_190_ky_tu_duoc_giu(): void {
+        // Test này đi CẶP với test_email_vuot_qua_190_ky_tu_bi_bo_ve_rong ngay dưới đây — một
+        // mình test "191+ bị bỏ" không ghim được biên gì cả, vì email bị bỏ về '' vì HAI lý do
+        // khác nhau (quá dài, HOẶC is_email() từ chối), nên test đó vẫn xanh kể cả khi ai đó
+        // xoá hẳn kiểm MAX_EMAIL_LENGTH. Chỉ khi email 190 ký tự (đúng hình dạng, chỉ khác độ
+        // dài) được GIỮ, ta mới chứng minh được is_email() chấp nhận email dài ngần này, nên
+        // việc 191 ký tự bị bỏ chắc chắn do kiểm độ dài, không phải do định dạng.
+        $localPart = str_repeat('a', 60);
+        // 60 (local) + 1 ('@') + 60 + 1 ('.') + 60 + 1 ('.') + 7 = 190.
+        $domain = str_repeat('b', 60) . '.' . str_repeat('c', 60) . '.' . str_repeat('d', 3) . '.com';
+        $email = $localPart . '@' . $domain;
+        self::assertSame(190, mb_strlen($email));
+
+        $request = Hotel_Booking_Site_Booking_Request::from_array(['email' => $email] + self::valid());
+
+        self::assertSame($email, $request->email);
+    }
+
     public function test_email_vuot_qua_190_ky_tu_bi_bo_ve_rong(): void {
         // Ghép nhiều nhãn tên miền hợp lệ (mỗi nhãn <= 63 ký tự) để vượt 190 ký tự mà vẫn
         // đúng định dạng email — tách bạch nguyên nhân "quá dài" khỏi nguyên nhân "sai định

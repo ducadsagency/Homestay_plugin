@@ -97,7 +97,18 @@ final class Hotel_Booking_Site_Booking_Repository extends Hotel_Booking_Reposito
                 continue;
             }
 
-            $reason = $this->slot_taken($table, $roomId, $slotId, $slotDate, $uuid) ? 'already_booked' : 'write_failed';
+            // affected 0/false không tự nó nói lên điều gì: phải đọc CHỦ SỞ HỮU thật sự của ô
+            // để phân biệt ba khả năng còn lại (xem docblock slot_owner()).
+            $owner = $this->slot_owner($table, $roomId, $slotId, $slotDate);
+            if ($owner === $uuid) {
+                // Hàng đang giữ ô chính là uuid đang gọi claim_slots() lần này: ô đã được
+                // CHIẾM THÀNH CÔNG từ một lần ghi trước đó (ví dụ luồng retry gọi lại với cùng
+                // uuid), INSERT IGNORE vừa rồi chỉ đụng UNIQUE KEY với chính hàng của mình.
+                // Đây không phải mất ô — đưa vào $lost sẽ khiến đơn tự báo mất ô của chính nó.
+                continue;
+            }
+
+            $reason = $owner === null ? 'write_failed' : 'already_booked';
             $lost[] = [
                 'type' => 'slot',
                 'roomId' => $roomId,
@@ -110,22 +121,28 @@ final class Hotel_Booking_Site_Booking_Repository extends Hotel_Booking_Reposito
     }
 
     /**
-     * Có hàng nào đang thật sự chiếm đúng (roomId, slotId, slotDate) này hay không.
+     * bookingUuid của hàng đang giữ đúng (roomId, slotId, slotDate) này, hoặc null nếu không
+     * có hàng nào khớp.
      *
-     * Loại trừ bookingUuid của chính lời gọi hiện tại: hàm này chỉ được gọi khi INSERT IGNORE
-     * báo 0 hàng, và nếu chính uuid đang gọi đã từng ghi được ô này ở một lần chạy trước
-     * (ví dụ một luồng retry claim_slots() lại với cùng uuid), hàng đó KHÔNG phải bằng chứng
-     * "bị người khác chiếm" — không loại trừ sẽ khiến đơn tự báo mất ô của chính mình.
+     * Trả về chủ sở hữu thay vì bool vì affected === 0/false từ INSERT IGNORE có BA nguyên
+     * nhân khác nhau cần phân biệt, không phải hai: (1) không có hàng nào — ghi thất bại thật
+     * sự (write_failed); (2) có hàng, chủ sở hữu là uuid KHÁC — ô đã bị người khác chiếm
+     * (already_booked); (3) có hàng, chủ sở hữu là CHÍNH uuid đang gọi — ô đã được chính đơn
+     * này chiếm từ trước, không phải lỗi. Một hàm trả bool (như slot_taken() bản cũ) chỉ tách
+     * được "có hàng hay không", không tách được ca (2) khỏi ca (3), nên phải đọc thẳng
+     * bookingUuid ra để claim_slots() tự so sánh.
+     *
+     * Không còn lọc "AND bookingUuid <> %s": chính vì cần thấy được cả chủ sở hữu trùng uuid
+     * để nhận diện ca (3), lọc nó ra sẽ xoá mất tín hiệu cần thiết.
      */
-    private function slot_taken(string $table, int $roomId, int $slotId, string $slotDate, string $uuid): bool {
-        $exists = $this->db->get_var($this->db->prepare(
-            "SELECT 1 FROM `{$table}` WHERE roomId = %d AND slotId = %d AND slotDate = %s AND bookingUuid <> %s LIMIT 1",
+    private function slot_owner(string $table, int $roomId, int $slotId, string $slotDate): ?string {
+        $owner = $this->db->get_var($this->db->prepare(
+            "SELECT bookingUuid FROM `{$table}` WHERE roomId = %d AND slotId = %d AND slotDate = %s LIMIT 1",
             $roomId,
             $slotId,
-            $slotDate,
-            $uuid
+            $slotDate
         ));
-        return $exists !== null;
+        return $owner === null ? null : (string) $owner;
     }
 
     public function delete_slots(string $uuid): void {
