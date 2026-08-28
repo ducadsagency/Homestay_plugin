@@ -48,6 +48,21 @@ $hb_preview = !empty($context['preview']);
 
     <div class="hb-grid__alert" data-hb-alert hidden role="alert"></div>
 
+    <?php
+    /**
+     * SỬA P: kết quả đặt phòng (confirmed/pending/unknown), hiện được với MẮT THƯỜNG.
+     *
+     * KHÔNG dùng [data-hb-alert] ở trên: phần tử đó ràng buộc vào state.error của store
+     * (booking-grid.js), nên mỗi lần reload() chạy xong mà không lỗi thì bị xoá trắng
+     * ngay lập tức — đúng lúc bảng tải lại sau khi đặt phòng thành công. Phần tử dưới đây
+     * KHÔNG do store quản lý, JS tự set/xoá nội dung của nó nên sống sót qua reload().
+     *
+     * role="status" để trình đọc màn hình đọc được luôn, không cần đi qua vùng sr-only
+     * riêng (.hb-grid__sr) nữa — xem announce()/showBookingResult() trong booking-grid.js.
+     */
+    ?>
+    <div class="hb-grid__result" data-hb-result hidden role="status"></div>
+
     <?php // BranchTabs ?>
     <nav class="hb-grid__branches" data-hb-branches></nav>
 

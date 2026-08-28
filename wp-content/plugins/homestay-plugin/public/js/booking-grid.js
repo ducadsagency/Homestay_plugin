@@ -112,31 +112,68 @@
 
         var store = ns.createStore(readSchema(root));
         var alertBox = root.querySelector('[data-hb-alert]');
+        // SỬA P: vùng kết quả đặt phòng hiện được với mắt thường — xem docblock trong
+        // booking-grid.php ngay tại [data-hb-result] để biết vì sao KHÔNG dùng lại
+        // alertBox (bị reload() xoá trắng) cho việc này.
+        var resultBox = root.querySelector('[data-hb-result]');
         var lastSchema = store.getSchema();
 
         /*
          * Vùng chỉ đọc-thành-lời. Chọn hay bỏ chọn một ô chỉ đổi màu và đổi tổng tiền ở
          * chỗ khác trên trang, nên nếu không đọc ra thì người dùng trình đọc màn hình
          * bấm xong không biết đã xảy ra chuyện gì.
+         *
+         * SỬA P: KHÔNG còn dùng cho thông điệp kết quả đặt phòng (confirmed/pending/
+         * unknown) — chuyện đó nay đi qua showBookingResult()/resultBox ở trên, phần tử
+         * đó tự có role="status" nên trình đọc màn hình vẫn đọc được; đọc thêm ở đây nữa
+         * sẽ khiến khách nghe hai lần. `announce()` vẫn giữ nguyên vai trò cho các việc
+         * khác: số ô đang chọn, lý do một ô/dải bị từ chối.
          */
         var live = ns.util.el('p', 'hb-grid__sr');
         live.setAttribute('role', 'status');
         live.setAttribute('aria-live', 'polite');
         root.appendChild(live);
 
-        // Vùng riêng cho mã đơn (SỬA N) — tách khỏi `live` để mã đơn là một phần tử độc
-        // lập, không bị nội suy vào giữa câu thông báo. Dùng chung cơ chế sr-only/
-        // aria-live như `live` vì đó là cơ chế hiện có duy nhất cho các trạng thái đóng
-        // panel (confirmed/pending/unknown); không tự thêm banner hiển thị mới, việc đó
-        // ngoài phạm vi sửa N/O.
-        var liveCode = ns.util.el('p', 'hb-grid__sr');
-        liveCode.setAttribute('role', 'status');
-        liveCode.setAttribute('aria-live', 'polite');
-        root.appendChild(liveCode);
-
-        function announce(message, codeLabel) {
+        function announce(message) {
             live.textContent = message || '';
-            liveCode.textContent = codeLabel || '';
+        }
+
+        /**
+         * SỬA P: ghi thông điệp + mã đơn của kết quả đặt phòng (confirmed/pending/
+         * unknown) vào resultBox — phần tử KHÔNG do store quản lý nên reload() sau khi
+         * đặt phòng thành công không xoá nó, khác với alertBox.
+         *
+         * 'failed' KHÔNG đi qua hàm này: panel khách vẫn giữ mở và hiện lỗi + mã đơn
+         * ngay trong panel như trước (guest.setError(), xem submitBooking() bên dưới) —
+         * hiện thêm ở đây nữa là trùng lặp cùng một thông điệp ở hai chỗ cách xa nhau
+         * trên trang trong khi khách chỉ đang nhìn vào panel.
+         */
+        function showBookingResult(status, message, codeLabel) {
+            if (!resultBox) {
+                return;
+            }
+            ns.util.clear(resultBox);
+            var hasContent = !!(message || codeLabel);
+            // Ghi đè toàn bộ className mỗi lần gọi: đơn giản hơn toggle từng lớp, và
+            // đảm bảo tông màu cũ (vd. --ok của lượt trước) không sót lại khi trạng thái
+            // đổi hoặc khi dọn trắng.
+            resultBox.className = 'hb-grid__result' + (hasContent ? ' hb-grid__result--' + (status === 'confirmed' ? 'ok' : 'warn') : '');
+            if (message) {
+                resultBox.appendChild(ns.util.el('p', 'hb-grid__result-message', message));
+            }
+            if (codeLabel) {
+                // Đoạn riêng cho mã đơn: khách cần đọc/chép nó qua điện thoại cho lễ
+                // tân, không phải một mệnh đề trong câu (xem CSS .hb-grid__result-code
+                // để biết vì sao nó được làm nổi bật thay vì dùng chung đoạn văn).
+                resultBox.appendChild(ns.util.el('p', 'hb-grid__result-code', codeLabel));
+            }
+            resultBox.hidden = !hasContent;
+        }
+
+        /** Dọn kết quả cũ khi khách bắt đầu một lựa chọn mới, tránh để lại thông tin đơn
+         * cũ gây hiểu lầm là đơn vừa gửi ứng với ô vừa chọn. */
+        function clearBookingResult() {
+            showBookingResult('', '', '');
         }
 
         /** Số ô đang chọn, đọc bằng đúng chuỗi mà khối tổng tiền đang dùng. */
@@ -162,6 +199,10 @@
         }
 
         function onToggle(key) {
+            // SỬA P: khách vừa bắt đầu thao tác chọn ô mới — kết quả đặt phòng của lượt
+            // trước (nếu còn hiện trên resultBox) không còn ứng với lựa chọn hiện tại,
+            // dọn đi để tránh hiểu lầm đơn vừa gửi là của ô vừa chọn.
+            clearBookingResult();
             // toggle trả về false khi ô không đặt được — nói ra lý do, đừng im lặng.
             if (store.toggle(key)) {
                 if (store.lastRejection() === 'scopeReset') {
@@ -175,6 +216,9 @@
         }
 
         function onSelectMany(keys) {
+            // SỬA P: cùng lý do như onToggle() — bắt đầu một lựa chọn mới thì dọn kết
+            // quả đặt phòng cũ.
+            clearBookingResult();
             // Khác với toggle: selectMany có thể vừa trả true vừa mang lý do (dải bị cắt
             // bớt, hoặc đổi sang phòng/ngày khác) — phải đọc lý do bất kể true hay false,
             // không chỉ khi bị từ chối hoàn toàn.
@@ -319,8 +363,9 @@
 
                 // confirmed / pending / unknown, và mọi giá trị lạ chưa từng biết tới (coi
                 // như "chưa xong" — đúng mặc định an toàn 202 của status_for() phía máy
-                // chủ) đều đã có đơn ghi nhận: đóng panel, đọc to bằng vùng thông báo chung
-                // của bảng rồi tải lại để ô chuyển màu đã đặt.
+                // chủ) đều đã có đơn ghi nhận: đóng panel, hiện kết quả + mã đơn lên
+                // resultBox (SỬA P — sống sót qua reload() ngay dưới, khác alertBox) rồi
+                // tải lại để ô chuyển màu đã đặt.
                 //
                 // KHÔNG renew Idempotency-Key ở đây (kể cả 'unknown'): đơn CÓ THỂ đã tồn
                 // tại ở KiotViet, đổi khoá rồi lỡ gửi lại sẽ tạo đơn thứ hai. Với nhánh
@@ -328,7 +373,7 @@
                 // open() và tự sinh khoá mới — không cần renew thủ công.
                 guest.close();
                 store.clearSelection();
-                announce(message, bookingCodeLabel(data));
+                showBookingResult(data.status, message, bookingCodeLabel(data));
                 reload(root, store, store.getBranchId());
             }).catch(function () {
                 guest.setBusy(false);

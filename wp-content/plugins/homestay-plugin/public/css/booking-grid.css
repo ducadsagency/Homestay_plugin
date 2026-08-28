@@ -22,6 +22,9 @@
     --hb-surface: #ffffff;
     --hb-surface-alt: #f6f8fa;
     --hb-ok: #17694a;
+    /* SỬA P: chưa có biến nền cho tông "thành công" trước khi sửa lỗi này — thêm theo
+     * đúng khuôn --hb-warn/--hb-warn-bg và --hb-err/--hb-err-bg đã có sẵn bên dưới. */
+    --hb-ok-bg: #e8f5ee;
     --hb-warn: #7a5b00;
     --hb-warn-bg: #fdf6e3;
     --hb-err: #8a2424;
@@ -72,6 +75,69 @@
 .hb-grid__notice--warning {
     background: var(--hb-warn-bg);
     color: var(--hb-warn);
+}
+
+/*
+ * SỬA P: kết quả đặt phòng (confirmed/pending/unknown), hiện được với MẮT THƯỜNG.
+ *
+ * Trước đây thông điệp và mã đơn chỉ ghi vào .hb-grid__sr (ẩn tuyệt đối, xem khối "trợ
+ * năng" bên dưới) hoặc vào [data-hb-alert] (bị reload() xoá trắng ngay vì gắn với
+ * state.error của store) — khách đặt phòng xong không thấy gì cả. Phần tử này KHÔNG do
+ * store quản lý, JavaScript tự set/xoá nội dung (xem showBookingResult() trong
+ * booking-grid.js) nên sống sót qua reload().
+ *
+ * 'failed' KHÔNG dùng khối này: panel khách vẫn giữ mở và hiện lỗi + mã đơn ngay trong
+ * panel như trước (.hb-grid-guest__error, .hb-grid-guest__code) — không lặp lại cùng một
+ * thông điệp ở hai nơi cách xa nhau trên trang.
+ */
+.hb-grid__result {
+    margin: 0 0 var(--hb-gap);
+    padding: 10px 12px;
+    border: 1px solid var(--hb-border);
+    border-radius: var(--hb-radius);
+    background: var(--hb-surface-alt);
+    color: inherit;
+    font-size: 14px;
+}
+
+.hb-grid__result[hidden] {
+    display: none;
+}
+
+/* confirmed */
+.hb-grid__result--ok {
+    border-color: var(--hb-ok);
+    background: var(--hb-ok-bg);
+    color: var(--hb-ok);
+}
+
+/* pending / unknown / mọi trạng thái lạ chưa từng biết tới — coi như "chưa xong". */
+.hb-grid__result--warn {
+    border-color: var(--hb-warn);
+    background: var(--hb-warn-bg);
+    color: var(--hb-warn);
+}
+
+/* Dự phòng cho trường hợp một theme con hoặc bản sửa sau này muốn hiện cả 'failed' ở
+ * đây — bản thân SỬA P không gọi tới tông này (xem lý do ở docblock .hb-grid__result). */
+.hb-grid__result--err {
+    border-color: var(--hb-err);
+    background: var(--hb-err-bg);
+    color: var(--hb-err);
+}
+
+.hb-grid__result-message {
+    margin: 0;
+}
+
+/* Mã đơn: nổi bật và dễ chép — khách phải đọc mã này qua điện thoại cho lễ tân. */
+.hb-grid__result-code {
+    margin: 6px 0 0;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: .03em;
+    -webkit-user-select: all;
+    user-select: all;
 }
 
 .hb-grid__placeholder {
@@ -869,6 +935,29 @@
 }
 
 .hb-grid-guest__error[hidden] {
+    display: none;
+}
+
+/* SỬA Q: mã đơn trong panel (nhánh 'failed', xem code trong booking-grid-guest.js) trước
+ * đây dùng style <p> mặc định của trình duyệt — không nổi bật, không nổi rõ khỏi phần
+ * còn lại của panel. Cùng khuôn với .hb-grid-guest__error phía trên nhưng KHÔNG dùng tông
+ * lỗi: mã đơn không phải một lỗi, chỉ là dữ liệu khách cần đọc/chép lại cho lễ tân. */
+.hb-grid-guest__code {
+    margin: 8px 0 0;
+    padding: 8px 12px;
+    border: 1px solid var(--hb-border, #d7dbe0);
+    border-radius: var(--hb-radius, 8px);
+    background: var(--hb-surface-alt, #f6f8fa);
+    font-size: 14px;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: .03em;
+    /* Mã đơn khách phải đọc/chép qua điện thoại cho lễ tân — chọn một lần là lấy trọn. */
+    -webkit-user-select: all;
+    user-select: all;
+}
+
+.hb-grid-guest__code[hidden] {
     display: none;
 }
 
