@@ -116,3 +116,35 @@
 .hotel-booking-admin .hb-child-line td {
     color: #50575e;
 }
+
+.hotel-booking-warning {
+    color: #b32d2e;
+    font-weight: 600;
+}
+
+.hotel-booking-catalog code {
+    margin-left: 6px;
+    opacity: 0.7;
+}
+
+/* Cơ sở/phòng/ca đã tắt vẫn phải thấy được ở màn quản trị (repository quản trị không lọc
+   active) — mờ đi để phân biệt với dữ liệu đang bán, nhưng không ẩn hẳn. */
+.hotel-booking-catalog .hotel-booking-inactive {
+    opacity: 0.55;
+}
+
+.hotel-booking-catalog .hotel-booking-inactive-label {
+    color: #646970;
+    font-style: italic;
+    margin-left: 6px;
+}
+
+.hotel-booking-catalog .hotel-booking-catalog__errors {
+    margin: 0.5em 0 0 1.5em;
+    list-style: disc;
+}
+
+.hotel-booking-catalog .hotel-booking-catalog__inline-form {
+    display: inline;
+    margin: 0;
+}

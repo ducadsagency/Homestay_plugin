@@ -11,6 +11,7 @@ defined('ABSPATH') || exit;
 final class Hotel_Booking_Admin {
     public const PAGE = 'hotel-booking';
     public const PAGE_OPERATIONS = 'hotel-booking-operations';
+    public const PAGE_CATALOG = 'hotel-booking-catalog';
     public const PAGE_SETTINGS = 'hotel-booking-settings';
     public const GROUP = 'hotel_booking';
     public const CAPABILITY = 'manage_options';
@@ -27,6 +28,7 @@ final class Hotel_Booking_Admin {
         add_action('admin_enqueue_scripts', [$this, 'assets']);
         Hotel_Booking_Bookings_Page::instance()->register();
         Hotel_Booking_Operations_Page::instance()->register();
+        Hotel_Booking_Catalog_Page::instance()->register();
     }
 
     public function menu(): void {
@@ -54,6 +56,14 @@ final class Hotel_Booking_Admin {
             self::CAPABILITY,
             self::PAGE_OPERATIONS,
             [Hotel_Booking_Operations_Page::instance(), 'render']
+        );
+        add_submenu_page(
+            self::PAGE,
+            __('Cơ sở & Phòng', 'homestay-plugin'),
+            __('Cơ sở & Phòng', 'homestay-plugin'),
+            self::CAPABILITY,
+            self::PAGE_CATALOG,
+            [Hotel_Booking_Catalog_Page::instance(), 'render']
         );
         add_submenu_page(
             self::PAGE,
