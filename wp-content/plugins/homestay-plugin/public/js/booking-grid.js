@@ -148,6 +148,26 @@
          * hiện thêm ở đây nữa là trùng lặp cùng một thông điệp ở hai chỗ cách xa nhau
          * trên trang trong khi khách chỉ đang nhìn vào panel.
          */
+        /**
+         * Tong mau theo trang thai.
+         *
+         * 'conflict' khong phai trang thai don cua may chu (server chi tra confirmed /
+         * pending / failed / unknown) — no la ket qua HTTP 409: o vua bi nguoi khac dat
+         * mat truoc khi don nay kip ghi. Dung chung o ket qua vi voi khach thi day cung
+         * la "chuyen vua xay ra voi luot dat cua toi", va no can tong do rieng chu khong
+         * phai mau canh bao vang nhu pending/unknown — day la viec da xong va khong the
+         * cuu van, khong phai viec dang cho.
+         */
+        function toneFor(status) {
+            if (status === 'confirmed') {
+                return 'ok';
+            }
+            if (status === 'conflict') {
+                return 'err';
+            }
+            return 'warn';
+        }
+
         function showBookingResult(status, message, codeLabel) {
             if (!resultBox) {
                 return;
@@ -157,7 +177,7 @@
             // Ghi đè toàn bộ className mỗi lần gọi: đơn giản hơn toggle từng lớp, và
             // đảm bảo tông màu cũ (vd. --ok của lượt trước) không sót lại khi trạng thái
             // đổi hoặc khi dọn trắng.
-            resultBox.className = 'hb-grid__result' + (hasContent ? ' hb-grid__result--' + (status === 'confirmed' ? 'ok' : 'warn') : '');
+            resultBox.className = 'hb-grid__result' + (hasContent ? ' hb-grid__result--' + toneFor(status) : '');
             if (message) {
                 resultBox.appendChild(ns.util.el('p', 'hb-grid__result-message', message));
             }
@@ -303,8 +323,21 @@
                 guest.setBusy(false);
 
                 if (result.status === 409) {
+                    /*
+                     * SUA P (bo sung, Luot G): 409 truoc day chi di qua announce() —
+                     * vung .hb-grid__sr bi an bang width:1px/height:1px/overflow:hidden,
+                     * nen khach sang mat thay panel dong va lua chon bien mat ma khong
+                     * doc duoc mot chu nao giai thich vi sao. Dung dung loai lo hong ma
+                     * SUA P vua va cho ba trang thai kia, con sot lai dung nhanh nay.
+                     *
+                     * KHONG goi announce() nua: resultBox da co role="status" nen trinh
+                     * doc man hinh van nghe duoc: giu ca hai la doc hai lan.
+                     *
+                     * KHONG renew Idempotency-Key: panel dong o day, nen lan bam "Dat
+                     * phong" ke tiep du sao cung di qua open() va tu sinh khoa moi.
+                     */
                     guest.close();
-                    announce(text.bookingConflict || '');
+                    showBookingResult('conflict', text.bookingConflict || '', '');
                     store.clearSelection();
                     reload(root, store, store.getBranchId());
                     return;

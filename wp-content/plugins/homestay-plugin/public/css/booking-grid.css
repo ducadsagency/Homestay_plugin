@@ -118,8 +118,10 @@
     color: var(--hb-warn);
 }
 
-/* Dự phòng cho trường hợp một theme con hoặc bản sửa sau này muốn hiện cả 'failed' ở
- * đây — bản thân SỬA P không gọi tới tông này (xem lý do ở docblock .hb-grid__result). */
+/* Tông cho HTTP 409: ô vừa bị người khác đặt mất. Không phải màu cảnh báo vàng như
+ * pending/unknown, vì đây là việc đã xong và không cứu vãn được, không phải việc đang chờ.
+ * 'failed' KHÔNG dùng tông này — nó ở lại trong panel qua guest.setError() để khách sửa
+ * và gửi lại, không đẩy ra ô kết quả (xem docblock .hb-grid__result). */
 .hb-grid__result--err {
     border-color: var(--hb-err);
     background: var(--hb-err-bg);
