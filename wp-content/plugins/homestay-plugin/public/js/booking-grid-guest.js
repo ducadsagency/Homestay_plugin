@@ -50,6 +50,10 @@
      * khoá mới; mọi lần bấm gửi lại trong CÙNG một lượt (mất phản hồi mạng rồi bấm lại)
      * vẫn dùng chung khoá đó nên không tạo đơn thứ hai.
      *
+     * SỬA O: cũng được gọi từ renewIdempotencyKey() (đối tượng trả về bên dưới) khi máy
+     * chủ trả kết cục CUỐI CÙNG 'failed'. Trường hợp đó panel không đóng nên open()
+     * không tự chạy lại — cần một đường gọi thủ công riêng cho đúng một trường hợp đó.
+     *
      * Chỉ dùng chữ, số và dấu gạch ngang: máy chủ lọc bỏ mọi ký tự ngoài
      * [A-Za-z0-9_.:-] và cắt còn 64 ký tự (xem idempotency_key() ở REST controller).
      */
@@ -107,6 +111,16 @@
         error.hidden = true;
         panel.appendChild(error);
 
+        // SỬA N: mã đơn hiện TÁCH RIÊNG khỏi `error` ở trên, không nội suy vào chung
+        // một câu — xem bookingCodeLabel() trong booking-grid.js để biết vì sao. Không
+        // dùng role="alert" cho phần tử này: nó không phải một cảnh báo, chỉ là dữ liệu
+        // đi kèm cảnh báo (hoặc đi kèm thông báo thường, khi mở rộng cho các trạng thái
+        // khác 'failed').
+        var code = document.createElement('p');
+        code.className = 'hb-grid-guest__code';
+        code.hidden = true;
+        panel.appendChild(code);
+
         var actions = document.createElement('div');
         actions.className = 'hb-grid-guest__actions';
         var submit = document.createElement('button');
@@ -139,9 +153,15 @@
             };
         }
 
-        function setError(message) {
+        function setError(message, codeLabel) {
             error.textContent = message || '';
             error.hidden = !message;
+            // codeLabel rỗng (hoặc bị bỏ qua, như khi gọi cho lỗi validate) thì ẩn
+            // hẳn — không hiện một nhãn trống. Luôn set lại cả hai ở mỗi lần gọi, không
+            // chỉ khi có giá trị: nếu không, mã đơn của lượt 'failed' trước sẽ còn sót
+            // lại khi khách sửa dữ liệu và gặp lỗi validate ở lượt gửi sau.
+            code.textContent = codeLabel || '';
+            code.hidden = !codeLabel;
         }
 
         function setBusy(busy) {
@@ -177,7 +197,31 @@
                 panel.hidden = true;
             },
             setBusy: setBusy,
-            setError: setError
+            setError: setError,
+            /**
+             * Cấp khoá Idempotency-Key MỚI cho lượt đặt kế tiếp, KHÔNG mở/đóng panel
+             * và KHÔNG đụng tới nội dung đang hiển thị (error/code vẫn giữ nguyên để
+             * khách đọc và đối chiếu với lễ tân).
+             *
+             * SỬA O — CHỈ được gọi khi máy chủ trả kết cục CUỐI CÙNG là 'failed' (xem
+             * call site duy nhất trong submitBooking() ở booking-grid.js). Lượt thử đó
+             * đã kết thúc dứt khoát: KiotViet từ chối đơn, ô đã trả lại, khách không có
+             * đơn nào — lần bấm "Đặt phòng" tiếp theo trong panel đang mở là một LƯỢT
+             * THỬ MỚI, không phải một lần gửi lại của lượt cũ.
+             *
+             * TUYỆT ĐỐI KHÔNG gọi hàm này ở các trường hợp sau (xem chi tiết ở call
+             * site trong booking-grid.js):
+             *   - 'unknown' — đơn CÓ THỂ đã tồn tại ở KiotViet, đổi khoá rồi gửi lại
+             *     sẽ tạo đơn thứ hai.
+             *   - lỗi mạng / timeout / nhánh .catch() — không biết máy chủ đã nhận yêu
+             *     cầu hay chưa, dùng lại khoá cũ mới cứu được khách khỏi đơn trùng.
+             *   - 400 — chưa bản ghi nào được tạo, khoá chưa bị tiêu thụ, dùng lại an
+             *     toàn.
+             *   - 409 — panel đã đóng ở nhánh đó, không liên quan tới hàm này.
+             */
+            renewIdempotencyKey: function () {
+                idempotencyKey = newIdempotencyKey();
+            }
         };
     };
 })(window.HotelBookingGrid = window.HotelBookingGrid || {});

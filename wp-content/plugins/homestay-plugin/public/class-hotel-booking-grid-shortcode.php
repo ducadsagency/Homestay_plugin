@@ -233,9 +233,18 @@ final class Hotel_Booking_Grid_Shortcode {
             'guestSubmit' => __('Xác nhận đặt phòng', 'homestay-plugin'),
             'guestCancel' => __('Huỷ', 'homestay-plugin'),
             'guestRequired' => __('Vui lòng nhập họ tên và số điện thoại.', 'homestay-plugin'),
-            // Ba chuỗi dưới đây chỉ là ĐƯỜNG LUI: máy chủ luôn trả sẵn message riêng cho
-            // từng trạng thái (đã dịch, đúng ngữ cảnh) trong data.message, giao diện ưu
-            // tiên dùng chuỗi đó. Những chuỗi này chỉ dùng khi phản hồi thiếu message.
+            // SỬA N: nhãn mã đơn hiện TÁCH RIÊNG khỏi lời văn message (xem
+            // bookingCodeLabel() trong booking-grid.js) — khách cần đọc/chép mã cho lễ
+            // tân, không phải một mệnh đề nội suy giữa câu. Hiện mọi khi data.code có
+            // giá trị, không riêng trạng thái 'failed'.
+            'bookingCodeLabel' => __('Mã đơn: {code}', 'homestay-plugin'),
+            // Ba chuỗi dưới đây chỉ là ĐƯỜNG LUI CHO LỜI VĂN: máy chủ luôn trả sẵn
+            // message riêng cho từng trạng thái (đã dịch, đúng ngữ cảnh) trong
+            // data.message, giao diện ưu tiên dùng chuỗi đó, những chuỗi này chỉ dùng
+            // khi phản hồi thiếu message. Token {code} trong ba chuỗi này chỉ còn ý
+            // nghĩa ở chính đường lui đó — đường CHÍNH để khách nhìn thấy mã đơn là
+            // bookingCodeLabel ở trên, hiện tách riêng nên không phụ thuộc data.message
+            // có mặt hay không.
             'bookingSuccess' => __('Đặt phòng thành công. Mã đơn của bạn là {code}.', 'homestay-plugin'),
             'bookingPending' => __('Đơn đang chờ xác nhận. Mã đơn của bạn là {code}.', 'homestay-plugin'),
             // failed KHÔNG được dùng chung chuỗi với bookingPending: đơn đã xử lý xong và

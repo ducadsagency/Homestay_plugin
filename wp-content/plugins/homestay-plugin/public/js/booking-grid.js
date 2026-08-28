@@ -63,6 +63,12 @@
      * sẵn phía PHP (present() / on_order_created() / on_api_error() / on_unknown() của
      * Hotel_Booking_Site_Booking_Service) — chuỗi cứng bên dưới chỉ là đường lui phòng khi
      * phản hồi thiếu message, không phải nguồn sự thật.
+     *
+     * SỬA N: mã đơn KHÔNG còn được nội suy vào chuỗi này. data.message luôn có (máy chủ
+     * luôn trả), nên nhánh nội suy {code} phía dưới thực chất là mã chết — mã đơn không
+     * bao giờ hiện ra dù ba chuỗi cục bộ (bookingSuccess/bookingPending/bookingFailed)
+     * đều viết kèm {code}. Mã đơn giờ hiện RIÊNG bằng bookingCodeLabel() ngay dưới đây,
+     * độc lập với việc data.message có mặt hay không.
      */
     function bookingResultText(data) {
         if (data && data.message) {
@@ -76,6 +82,26 @@
             fallback = text.bookingFailed;
         }
         return ns.util.format(fallback || '', { code: (data && data.code) || '' });
+    }
+
+    /**
+     * Nhãn "Mã đơn: ..." hiện TÁCH RIÊNG khỏi bookingResultText(), khi data.code có giá trị.
+     *
+     * Vì sao tách riêng thay vì nội suy vào câu: mã đơn là một MẨU DỮ LIỆU khách cần
+     * đọc/chép lại cho lễ tân, không phải một mệnh đề trong lời văn. Nội suy vào giữa
+     * câu (cách cũ, ba chuỗi bookingSuccess/bookingPending/bookingFailed) chết ngay khi
+     * data.message có mặt — tức luôn luôn. Tách thành phần tử riêng thì mã đơn hiện
+     * được bất kể data.message của máy chủ nói gì.
+     *
+     * Áp dụng cho MỌI trạng thái có data.code, không riêng 'failed' — 'confirmed' trước
+     * đây cũng mất mã đơn vì cùng lý do.
+     */
+    function bookingCodeLabel(data) {
+        var code = data && data.code;
+        if (!code) {
+            return '';
+        }
+        return ns.util.format(text.bookingCodeLabel || '', { code: code });
     }
 
     function mount(root) {
@@ -98,8 +124,19 @@
         live.setAttribute('aria-live', 'polite');
         root.appendChild(live);
 
-        function announce(message) {
+        // Vùng riêng cho mã đơn (SỬA N) — tách khỏi `live` để mã đơn là một phần tử độc
+        // lập, không bị nội suy vào giữa câu thông báo. Dùng chung cơ chế sr-only/
+        // aria-live như `live` vì đó là cơ chế hiện có duy nhất cho các trạng thái đóng
+        // panel (confirmed/pending/unknown); không tự thêm banner hiển thị mới, việc đó
+        // ngoài phạm vi sửa N/O.
+        var liveCode = ns.util.el('p', 'hb-grid__sr');
+        liveCode.setAttribute('role', 'status');
+        liveCode.setAttribute('aria-live', 'polite');
+        root.appendChild(liveCode);
+
+        function announce(message, codeLabel) {
             live.textContent = message || '';
+            liveCode.textContent = codeLabel || '';
         }
 
         /** Số ô đang chọn, đọc bằng đúng chuỗi mà khối tổng tiền đang dùng. */
@@ -183,6 +220,11 @@
          * (booking-grid-guest.js), KHÔNG ghép từ nội dung đơn ở đây. Xem docblock
          * newIdempotencyKey() bên đó để biết vì sao khoá nội dung khoá chặt khách vĩnh
          * viễn sau một đơn 'failed'.
+         *
+         * SỬA O: khi kết cục CUỐI CÙNG là 'failed', panel được giữ MỞ (khách không mất
+         * dữ liệu đã gõ) nên open() không tự chạy lại để sinh khoá mới — phải gọi
+         * guest.renewIdempotencyKey() thủ công đúng ở nhánh đó. Xem chi tiết ở nhánh
+         * data.status === 'failed' bên dưới.
          */
         function submitBooking(values) {
             var payload = selectionPayload();
@@ -224,6 +266,10 @@
                     return;
                 }
                 if (result.status >= 400) {
+                    // SỬA O: KHÔNG renew Idempotency-Key ở đây — 400 nghĩa là validate
+                    // hỏng, CHƯA bản ghi nào được tạo, khoá chưa bị tiêu thụ nên dùng
+                    // lại an toàn; dùng lại còn đúng ngữ nghĩa hơn (đây không phải một
+                    // lượt thử mới, chỉ là sửa lại một yêu cầu chưa từng được xử lý).
                     guest.setError((result.json && result.json.message) || text.networkError || '');
                     return;
                 }
@@ -246,7 +292,28 @@
                  * lỗi validate), không đóng panel êm như các trạng thái còn lại.
                  */
                 if (data.status === 'failed') {
-                    guest.setError(message);
+                    guest.setError(message, bookingCodeLabel(data));
+
+                    /*
+                     * SỬA O: lượt thử vừa rồi đã kết thúc DỨT KHOÁT ở 'failed' —
+                     * KiotViet đã từ chối đơn, ô đã được trả lại cho người khác, khách
+                     * không có đơn nào. Panel vẫn mở (không mất dữ liệu đã gõ), nên bấm
+                     * "Đặt phòng" lần sau là một LƯỢT THỬ MỚI và phải mang khoá
+                     * Idempotency-Key mới — nếu không, máy chủ tìm thấy đúng bản ghi
+                     * 'failed' cũ và trả lại y nguyên nó (đúng ngữ nghĩa idempotent),
+                     * khách bấm bao nhiêu lần cũng thấy lại đúng lỗi đó cho tới khi
+                     * đóng rồi mở lại panel.
+                     *
+                     * CHỈ renew ở đây. TUYỆT ĐỐI KHÔNG renew ở nhánh 400 phía trên
+                     * (chưa bản ghi nào được tạo, khoá chưa bị tiêu thụ, dùng lại an
+                     * toàn), ở .catch() lỗi mạng phía dưới (không biết máy chủ đã nhận
+                     * yêu cầu hay chưa — đổi khoá rồi gửi lại có thể tạo đơn thứ hai),
+                     * hay ở nhánh unknown/confirmed/pending ngay dưới đây (đơn CÓ THỂ
+                     * đã tồn tại ở KiotViet, cùng lý do; hơn nữa panel đóng ở nhánh đó
+                     * nên open() lần sau đã tự sinh khoá mới rồi). Xem thêm docblock
+                     * renewIdempotencyKey() trong booking-grid-guest.js.
+                     */
+                    guest.renewIdempotencyKey();
                     return;
                 }
 
@@ -254,12 +321,21 @@
                 // như "chưa xong" — đúng mặc định an toàn 202 của status_for() phía máy
                 // chủ) đều đã có đơn ghi nhận: đóng panel, đọc to bằng vùng thông báo chung
                 // của bảng rồi tải lại để ô chuyển màu đã đặt.
+                //
+                // KHÔNG renew Idempotency-Key ở đây (kể cả 'unknown'): đơn CÓ THỂ đã tồn
+                // tại ở KiotViet, đổi khoá rồi lỡ gửi lại sẽ tạo đơn thứ hai. Với nhánh
+                // này panel đã đóng nên lần bấm "Đặt phòng" kế tiếp dù sao cũng đi qua
+                // open() và tự sinh khoá mới — không cần renew thủ công.
                 guest.close();
                 store.clearSelection();
-                announce(message);
+                announce(message, bookingCodeLabel(data));
                 reload(root, store, store.getBranchId());
             }).catch(function () {
                 guest.setBusy(false);
+                // SỬA O: KHÔNG renew Idempotency-Key ở đây — lỗi mạng/timeout nghĩa là
+                // KHÔNG BIẾT máy chủ đã nhận yêu cầu hay chưa. Đổi khoá rồi để khách
+                // bấm gửi lại sẽ mở một lượt thử mới trong khi lượt cũ có thể đã tạo
+                // đơn thật — dùng lại khoá cũ mới là thứ cứu khách khỏi đơn trùng.
                 guest.setError(text.networkError || '');
             });
         }
