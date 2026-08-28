@@ -23,8 +23,8 @@
  *
  * Ghi nhiều dòng (save_slots/save_combo) được bọc trong START TRANSACTION/COMMIT — mất kết
  * nối giữa chừng thì ROLLBACK, không để lại sortOrder trùng/thủng (task-12-fix mục F1; xem
- * transactional_write()). Transaction chỉ có tác dụng nếu bảng dùng engine InnoDB — xem ghi
- * chú tại transactional_write().
+ * transactional_write()). Sáu bảng hotel_site_* đã được ép ENGINE=InnoDB tường minh trong
+ * schema nên transaction ở đây có tác dụng thật.
  */
 defined('ABSPATH') || exit;
 
@@ -456,22 +456,33 @@ final class Hotel_Booking_Catalog_Page {
      * trạng thái ghi dở dang (ví dụ sortOrder trùng/thủng), trong khi redirect() vẫn chạy vô
      * điều kiện và hiện "Đã lưu." (task-12-fix mục F1).
      *
-     * LƯU Ý VỀ ENGINE: transaction chỉ có tác dụng thật nếu bảng dùng InnoDB. Đã kiểm
-     * includes/database/class-hotel-booking-schema.php — DDL của hotel_site_slots và
-     * hotel_site_combo_rules KHÔNG có "ENGINE=InnoDB" (chỉ nối {$charset} từ
-     * $wpdb->get_charset_collate(), không có mệnh đề ENGINE nào trong toàn bộ file). Kết quả
-     * phụ thuộc default_storage_engine của MySQL/MariaDB lúc dbDelta() tạo bảng — mặc định là
-     * InnoDB từ MySQL 5.5.5 (2010) nên đa số cài đặt hiện đại an toàn, nhưng nếu server nào
-     * đó cấu hình default khác thì START TRANSACTION/ROLLBACK ở đây là NO-OP IM LẶNG (MyISAM
-     * không hỗ trợ transaction, không báo lỗi, chỉ đơn giản không rollback được). KHÔNG sửa
-     * schema trong lượt fix này — ghi vào bàn giao.
+     * VỀ ENGINE: transaction chỉ có tác dụng thật nếu bảng dùng InnoDB, và MyISAM nuốt cả
+     * ba lệnh START TRANSACTION/COMMIT/ROLLBACK mà KHÔNG báo lỗi — tức là hỏng âm thầm, tệ
+     * hơn không có transaction vì nó tạo cảm giác an toàn giả. Rủi ro đó ĐÃ ĐƯỢC XỬ LÝ:
+     * cả sáu bảng hotel_site_* nay ép ENGINE=InnoDB tường minh trong DDL, không còn phụ
+     * thuộc default_storage_engine của máy chủ (xem docblock site_statements() trong
+     * includes/database/class-hotel-booking-schema.php để biết vì sao phải ép ngay lúc tạo:
+     * dbDelta không bao giờ đổi engine của bảng đã tồn tại).
+     *
+     * Riêng nhóm bảng gương KiotViet (không phải hotel_site_*) vẫn chưa ép engine và có thể
+     * là MyISAM trên bản cài cũ — đừng bọc transaction quanh việc ghi các bảng đó mà chưa
+     * kiểm, nó sẽ im lặng không rollback.
      *
      * @param callable(): bool $write trả false nếu có $wpdb->query() lỗi giữa chừng
      * @param array<string,mixed> $errorRedirectArgs
      */
     private function transactional_write(callable $write, array $errorRedirectArgs): void {
         global $wpdb;
-        $wpdb->query('START TRANSACTION');
+        // Kiểm cả câu mở transaction: nếu nó thất bại mà ta cứ chạy tiếp, các câu ghi sau
+        // sẽ chạy ở chế độ autocommit và ROLLBACK phía dưới không có gì để hoàn tác —
+        // tái hiện đúng cái lỗi ghi dở dang mà hàm này sinh ra để chặn.
+        if ($wpdb->query('START TRANSACTION') === false) {
+            $this->fail(
+                [__('Không mở được giao dịch cơ sở dữ liệu, chưa lưu gì cả. Vui lòng thử lại.', 'homestay-plugin')],
+                $errorRedirectArgs
+            );
+            return; // fail() đã exit(); dòng return chỉ để rõ ý cho người đọc.
+        }
         $ok = $write();
         if (!$ok) {
             $wpdb->query('ROLLBACK');
