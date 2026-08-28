@@ -275,6 +275,28 @@ KEY ruleCode (ruleCode)
      * @return array<string,string>
      */
     private static function site_statements(string $charset, string $money, string $ratio): array {
+        /*
+         * ENGINE=InnoDB được ép TƯỜNG MINH cho cả sáu bảng dưới đây, không phó mặc cho
+         * mặc định của máy chủ.
+         *
+         * Lý do: màn quản trị danh mục ghi nhiều dòng trong một transaction
+         * (START TRANSACTION / COMMIT / ROLLBACK) để giữ bất biến sortOrder là dãy 1..N
+         * liên tục — thủng hoặc trùng một số là hỏng luôn định nghĩa "ca liền kề" mà
+         * Hotel_Booking_Combo_Pricer và Hotel_Booking_Site_Booking_Service dựa vào.
+         *
+         * MyISAM KHÔNG báo lỗi khi gặp ba lệnh đó — nó nuốt im lặng rồi chẳng làm gì.
+         * Nghĩa là trên một máy chủ đặt default_storage_engine=MyISAM, transaction vẫn
+         * "chạy" nhưng ROLLBACK không hoàn lại gì cả: hỏng âm thầm, và tệ hơn không có
+         * transaction vì nó tạo cảm giác an toàn giả.
+         *
+         * Phải đặt NGAY BÂY GIỜ: dbDelta chỉ so cột và chỉ mục, nó KHÔNG bao giờ đổi
+         * storage engine của một bảng đã tồn tại. Sáu bảng này chưa từng được tạo ở đâu
+         * (nhánh master không có dòng hotel_site nào), nên đây là lần duy nhất đặt được.
+         *
+         * Mười một bảng gương KiotViet phía trên cố ý KHÔNG đụng tới: chúng đã tồn tại
+         * trên các bản cài thật, mà dbDelta không sửa engine của bảng có sẵn — thêm vào
+         * đó chỉ tạo ảo giác đã xử lý xong.
+         */
         $out = [];
 
         $out['hotel_site_branches'] = "CREATE TABLE " . self::table('hotel_site_branches') . " (
@@ -287,7 +309,7 @@ active tinyint(1) NOT NULL DEFAULT 1,
 PRIMARY KEY  (id),
 UNIQUE KEY slug (slug),
 KEY sortOrder (sortOrder)
-) {$charset};";
+) ENGINE=InnoDB {$charset};";
 
         $out['hotel_site_rooms'] = "CREATE TABLE " . self::table('hotel_site_rooms') . " (
 id bigint unsigned NOT NULL AUTO_INCREMENT,
@@ -302,7 +324,7 @@ PRIMARY KEY  (id),
 UNIQUE KEY branch_slug (branchId,slug),
 KEY branchId (branchId),
 KEY sortOrder (sortOrder)
-) {$charset};";
+) ENGINE=InnoDB {$charset};";
 
         // startMinute/endMinute là phút tính từ 00:00. Ca qua đêm có endMinute <= startMinute
         // và crossesMidnight = 1, nên không phải phân tích chuỗi giờ lúc tính toán.
@@ -320,7 +342,7 @@ active tinyint(1) NOT NULL DEFAULT 1,
 PRIMARY KEY  (id),
 KEY roomId (roomId),
 KEY room_order (roomId,sortOrder)
-) {$charset};";
+) ENGINE=InnoDB {$charset};";
 
         $out['hotel_site_combo_rules'] = "CREATE TABLE " . self::table('hotel_site_combo_rules') . " (
 id bigint unsigned NOT NULL AUTO_INCREMENT,
@@ -330,7 +352,7 @@ slotCount tinyint unsigned NOT NULL,
 discountPercent {$ratio} NOT NULL,
 PRIMARY KEY  (id),
 UNIQUE KEY scope_ref_count (scope,refId,slotCount)
-) {$charset};";
+) ENGINE=InnoDB {$charset};";
 
         $out['hotel_site_bookings'] = "CREATE TABLE " . self::table('hotel_site_bookings') . " (
 uuid char(36) NOT NULL,
@@ -361,7 +383,7 @@ KEY status (status),
 KEY branchId (branchId),
 KEY checkInTime (checkInTime),
 KEY phone (phone)
-) {$charset};";
+) ENGINE=InnoDB {$charset};";
 
         // UNIQUE (roomId, slotId, slotDate) là cơ chế chống đặt trùng DUY NHẤT.
         // Không có khoá ứng dụng nào ở tầng PHP; hai request đồng thời do MySQL phân xử.
@@ -376,7 +398,7 @@ PRIMARY KEY  (id),
 UNIQUE KEY room_slot_date (roomId,slotId,slotDate),
 KEY bookingUuid (bookingUuid),
 KEY slotDate (slotDate)
-) {$charset};";
+) ENGINE=InnoDB {$charset};";
 
         return $out;
     }
