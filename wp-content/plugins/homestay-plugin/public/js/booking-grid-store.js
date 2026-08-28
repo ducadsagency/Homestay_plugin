@@ -511,6 +511,10 @@ window.HotelBookingGrid = window.HotelBookingGrid || {};
             selectMany: function (keys) {
                 rejection = '';
                 if (state.schema.display.multiSelect === false) {
+                    // Không phải ô nào cũng không chọn được — chỉ là bảng này không cho
+                    // kéo nhiều ô. Gán rejection để rejectionText() không rơi về nhầm
+                    // "Không chọn được".
+                    rejection = 'singleSelectOnly';
                     return false;
                 }
                 var usable = (keys || []).map(String).filter(function (key) {
@@ -537,7 +541,14 @@ window.HotelBookingGrid = window.HotelBookingGrid || {};
                     }
                     run.push(scoped[i]);
                 }
-                if (scoped.length !== usable.length || run.length !== scoped.length) {
+                // scopeOf() đọc state.selection HIỆN TẠI (trước khi gán run bên dưới), nên
+                // đây là phạm vi cũ để so với phạm vi mới (first). Đổi phòng/ngày qua kéo
+                // dải bất ngờ hơn việc dải bị cắt bớt, nên ưu tiên scopeReset trước
+                // adjacentOnly — giống hệt thứ tự toggle() đang dùng ở trên.
+                var scope = scopeOf();
+                if (scope && (scope.roomId !== first[0] || scope.date !== first[2])) {
+                    rejection = 'scopeReset';
+                } else if (scoped.length !== usable.length || run.length !== scoped.length) {
                     rejection = 'adjacentOnly';
                 }
                 state.selection = run;

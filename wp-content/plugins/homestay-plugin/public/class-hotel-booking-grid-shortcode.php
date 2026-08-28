@@ -193,6 +193,7 @@ final class Hotel_Booking_Grid_Shortcode {
             'adjacentOnly' => __('Chỉ chọn được các khung giờ liền kề trong cùng một phòng, cùng một ngày.', 'homestay-plugin'),
             'edgeOnly' => __('Chỉ bỏ chọn được khung giờ đầu hoặc cuối của dải đang chọn.', 'homestay-plugin'),
             'selectionReset' => __('Đã chuyển sang phòng khác, lựa chọn cũ được xoá.', 'homestay-plugin'),
+            'singleSelectOnly' => __('Chỉ chọn được từng khung giờ một, không kéo chọn được nhiều ô cùng lúc.', 'homestay-plugin'),
             'summaryTitle' => __('Tạm tính', 'homestay-plugin'),
             'selectedCount' => __('{count} khung giờ đã chọn', 'homestay-plugin'),
             'emptySelection' => __('Chọn một ô còn trống trên bảng để bắt đầu.', 'homestay-plugin'),

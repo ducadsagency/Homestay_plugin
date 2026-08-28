@@ -93,6 +93,12 @@
             if (reason === 'edgeOnly') {
                 return text.edgeOnly || '';
             }
+            if (reason === 'scopeReset') {
+                return text.selectionReset || '';
+            }
+            if (reason === 'singleSelectOnly') {
+                return text.singleSelectOnly || '';
+            }
             return text.cellNotSelectable || '';
         }
 
@@ -110,11 +116,17 @@
         }
 
         function onSelectMany(keys) {
-            if (store.selectMany(keys)) {
-                announceCount();
+            // Khác với toggle: selectMany có thể vừa trả true vừa mang lý do (dải bị cắt
+            // bớt, hoặc đổi sang phòng/ngày khác) — phải đọc lý do bất kể true hay false,
+            // không chỉ khi bị từ chối hoàn toàn.
+            var changed = store.selectMany(keys);
+            if (store.lastRejection()) {
+                announce(rejectionText());
                 return;
             }
-            announce(rejectionText());
+            if (changed) {
+                announceCount();
+            }
         }
 
         var grid = components.BookingGrid(root.querySelector('[data-hb-board]'), store, onToggle, onSelectMany);
