@@ -37,10 +37,10 @@ final class Hotel_Booking_Site_Booking_Service {
 
         $room = $this->catalog->room($request->roomId);
         if ($room === null || (int) $room['active'] !== 1) {
-            throw new InvalidArgumentException('Phòng không còn nhận đặt.');
+            throw new InvalidArgumentException(__('Phòng không còn nhận đặt.', 'homestay-plugin'));
         }
         if ((int) $room['kiotvietRoomClassId'] <= 0) {
-            throw new InvalidArgumentException('Phòng chưa sẵn sàng nhận đặt trực tuyến.');
+            throw new InvalidArgumentException(__('Phòng chưa sẵn sàng nhận đặt trực tuyến.', 'homestay-plugin'));
         }
 
         $lines = $this->lines($room, $request);
@@ -54,28 +54,11 @@ final class Hotel_Booking_Site_Booking_Service {
         $window = $this->window($request->date, $lines);
         $row = $this->booking_row($uuid, $code, $room, $request, $lines, $priced, $window, $idempotencyKey);
 
-        if (!$this->bookings->insert_booking($row)) {
-            // insert_booking() giờ là INSERT thuần (không còn ON DUPLICATE KEY UPDATE), nên
-            // trùng khoá trả false thay vì âm thầm ghi đè — nhưng có HAI nguyên nhân trùng
-            // khoá khác hẳn nhau, không được xử lý như một: trùng idempotencyKey là hai
-            // request song song của cùng một khách (đúng nghiệp vụ idempotency, không phải
-            // lỗi), còn trùng code là va chạm ngẫu nhiên hiếm gặp của bảng chữ 32 ký tự x 6
-            // vị trí.
-            $existing = $this->bookings->find_by_idempotency($idempotencyKey);
-            if ($existing !== null) {
-                // Đóng lỗ TOCTOU: request kia ghi xong đúng vào khoảng giữa lần kiểm tra ở
-                // đầu book() và lần INSERT ở trên. Trả về đơn đó, đừng báo lỗi cho một cú
-                // bấm đúp.
-                return $this->present($existing);
-            }
-            // Không phải trùng idempotencyKey thì chỉ còn khả năng trùng code: sinh code
-            // mới rồi thử lại đúng một lần. Đây là retry ghi vào database của chính plugin,
-            // không phải retry POST /order sang KiotViet — nguyên tắc không retry mạng ở
-            // push() vẫn giữ nguyên.
-            $row['code'] = $code = $this->code();
-            if (!$this->bookings->insert_booking($row)) {
-                throw new RuntimeException('Không ghi được đơn đặt phòng.');
-            }
+        // $code có thể được cập nhật bên trong nếu phải retry vì trùng code; truyền tham
+        // chiếu để push() ở cuối dùng đúng code đã thực sự được ghi.
+        $duplicate = $this->insert_booking_with_retry($row, $idempotencyKey, $code);
+        if ($duplicate !== null) {
+            return $duplicate;
         }
 
         // Chiếm ô TRƯỚC khi gọi mạng: không ai chen vào được lúc đang chờ KiotViet.
@@ -87,30 +70,7 @@ final class Hotel_Booking_Site_Booking_Service {
         ], $lines));
 
         if ($lost !== []) {
-            // Chưa gọi mạng lần nào nên dọn sạch được, không để lại rác.
-            $this->bookings->delete_slots($uuid);
-            $this->bookings->delete_booking($uuid);
-
-            $hasWriteFailure = false;
-            foreach ($lost as $slot) {
-                if ($slot['reason'] === 'write_failed') {
-                    $hasWriteFailure = true;
-                    break;
-                }
-            }
-            if ($hasWriteFailure) {
-                // write_failed nghĩa là INSERT IGNORE ở claim_slots() thất bại vì lỗi ghi
-                // thật sự (tràn số, chuỗi DECIMAL sai định dạng...), không phải vì ô đã bị
-                // ai giành mất — xem docblock slot_owner() trong Site_Booking_Repository.
-                // Đây là lỗi máy chủ, trả 409 sẽ khiến khách tưởng chỉ cần thử ô khác trong
-                // khi ô đó vẫn còn trống.
-                throw new RuntimeException('Không ghi được ô đặt phòng, vui lòng thử lại.');
-            }
-
-            throw Hotel_Booking_Conflict_Exception::from(
-                $lost,
-                __('Một số khung giờ vừa được người khác đặt mất.', 'homestay-plugin')
-            );
+            $this->reject_lost_slots($uuid, $lost);
         }
 
         return $this->push($uuid, $code, $room, $request, $lines, $priced, $window);
@@ -119,6 +79,92 @@ final class Hotel_Booking_Site_Booking_Service {
     /* ------------------------------------------------------------ nội bộ */
 
     /**
+     * Ghi bản ghi đặt phòng; nếu trùng khoá, phân biệt hai nguyên nhân rồi xử lý đúng loại.
+     *
+     * insert_booking() là INSERT thuần (không ON DUPLICATE KEY UPDATE), nên trùng khoá trả
+     * false thay vì âm thầm ghi đè — nhưng có HAI nguyên nhân trùng khoá khác hẳn nhau,
+     * không được xử lý như một: trùng idempotencyKey là hai request song song của cùng một
+     * khách (đúng nghiệp vụ idempotency, không phải lỗi), còn trùng code là va chạm ngẫu
+     * nhiên hiếm gặp của bảng chữ 32 ký tự x 6 vị trí — chỉ trường hợp này mới đáng retry.
+     *
+     * Retry duy nhất một lần bằng cách sinh code mới. Đây là retry ghi vào database của
+     * chính plugin, không phải retry POST /order sang KiotViet — nguyên tắc không retry
+     * mạng ở push() không bị vi phạm.
+     *
+     * @param array<string,mixed> $row
+     * @return array<string,mixed>|null null nếu ghi thành công (thường hoặc sau retry, $code
+     *                                   đã được cập nhật qua tham chiếu); response present()
+     *                                   sẵn nếu đây thực ra là cú bấm đúp trùng idempotencyKey
+     */
+    private function insert_booking_with_retry(array $row, string $idempotencyKey, string &$code): ?array {
+        if ($this->bookings->insert_booking($row)) {
+            return null;
+        }
+
+        $existing = $this->bookings->find_by_idempotency($idempotencyKey);
+        if ($existing !== null) {
+            // Đóng lỗ TOCTOU: request kia ghi xong đúng vào khoảng giữa lần kiểm tra ở
+            // đầu book() và lần INSERT ở trên. Trả về đơn đó, đừng báo lỗi cho một cú
+            // bấm đúp.
+            return $this->present($existing);
+        }
+
+        // Không phải trùng idempotencyKey thì chỉ còn khả năng trùng code: sinh code mới
+        // rồi thử lại đúng một lần.
+        $row['code'] = $code = $this->code();
+        if ($this->bookings->insert_booking($row)) {
+            return null;
+        }
+
+        // Lần thất bại thứ hai KHÔNG chỉ có thể là trùng code lần nữa — nó cũng có thể là
+        // cùng khe TOCTOU ở trên nhưng xảy ra muộn hơn: một request song song vừa ghi xong
+        // đúng idempotencyKey này trong khoảng giữa hai lần INSERT. Kiểm tra lại lần cuối
+        // trước khi kết luận là lỗi thật, kẻo báo lỗi oan cho một cú bấm đúp.
+        $existing = $this->bookings->find_by_idempotency($idempotencyKey);
+        if ($existing !== null) {
+            return $this->present($existing);
+        }
+
+        throw new RuntimeException('Không ghi được đơn đặt phòng.');
+    }
+
+    /**
+     * Phân loại lý do mất ô rồi ném đúng ngoại lệ. Luôn ném — không bao giờ trả về bình
+     * thường — vì claim_slots() thất bại nghĩa là book() không còn gì để tiếp tục.
+     *
+     * @param array<int,array<string,mixed>> $lost
+     */
+    private function reject_lost_slots(string $uuid, array $lost): never {
+        // Chưa gọi mạng lần nào nên dọn sạch được, không để lại rác.
+        $this->bookings->delete_slots($uuid);
+        $this->bookings->delete_booking($uuid);
+
+        $hasWriteFailure = false;
+        foreach ($lost as $slot) {
+            if ($slot['reason'] === 'write_failed') {
+                $hasWriteFailure = true;
+                break;
+            }
+        }
+        if ($hasWriteFailure) {
+            // write_failed nghĩa là INSERT IGNORE ở claim_slots() thất bại vì lỗi ghi
+            // thật sự (tràn số, chuỗi DECIMAL sai định dạng...), không phải vì ô đã bị
+            // ai giành mất — xem docblock slot_owner() trong Site_Booking_Repository.
+            // Đây là lỗi máy chủ, trả 409 sẽ khiến khách tưởng chỉ cần thử ô khác trong
+            // khi ô đó vẫn còn trống.
+            throw new RuntimeException('Không ghi được ô đặt phòng, vui lòng thử lại.');
+        }
+
+        throw Hotel_Booking_Conflict_Exception::from(
+            $lost,
+            __('Một số khung giờ vừa được người khác đặt mất.', 'homestay-plugin')
+        );
+    }
+
+    /**
+     * Đẩy đơn sang KiotViet: dựng payload, chốt chặn whitelist, gọi create_order() và phân
+     * loại kết quả.
+     *
      * @param array<string,mixed> $room
      * @param array<int,array<string,mixed>> $lines
      * @param array<string,mixed> $priced
@@ -134,6 +180,42 @@ final class Hotel_Booking_Site_Booking_Service {
         array $priced,
         array $window
     ): array {
+        $payload = $this->order_payload($code, $room, $request, $lines, $priced, $window);
+        $this->assert_allowed_payload($uuid, $payload);
+
+        try {
+            $order = $this->orders->create_order($payload);
+        } catch (Hotel_Booking_Api_Exception $error) {
+            return $this->on_api_error($uuid, $code, $priced, $error);
+        } catch (Throwable $error) {
+            // Ngoại lệ lạ: coi như không biết kết quả, giữ ô cho an toàn.
+            return $this->on_unknown($uuid, $code, $priced, $error->getMessage());
+        }
+
+        if (!is_array($order) || empty($order['uuid'])) {
+            return $this->on_unknown($uuid, $code, $priced, 'KiotViet không trả về Order hợp lệ.');
+        }
+
+        return $this->on_order_created($uuid, $code, $priced, $order);
+    }
+
+    /**
+     * Dựng payload gửi KiotViet cho POST /order.
+     *
+     * @param array<string,mixed> $room
+     * @param array<int,array<string,mixed>> $lines
+     * @param array<string,mixed> $priced
+     * @param array{checkIn:DateTimeImmutable,checkOut:DateTimeImmutable} $window
+     * @return array<string,mixed>
+     */
+    private function order_payload(
+        string $code,
+        array $room,
+        Hotel_Booking_Site_Booking_Request $request,
+        array $lines,
+        array $priced,
+        array $window
+    ): array {
         $overnightOnly = true;
         foreach ($lines as $line) {
             if ((int) $line['isOvernight'] !== 1) {
@@ -142,7 +224,7 @@ final class Hotel_Booking_Site_Booking_Service {
             }
         }
 
-        $payload = [
+        return [
             'phone' => $request->phone,
             'customerName' => $request->customerName,
             'email' => $request->email,
@@ -164,34 +246,55 @@ final class Hotel_Booking_Site_Booking_Service {
                 'version' => 0,
             ]],
         ];
+    }
 
-        // Chốt chặn cuối trước khi gửi đi: field lạ lọt vào thì dừng ngay. Dùng lại hằng
-        // của Order_Builder thay vì chép lại danh sách field ở đây — một nguồn sự thật duy
-        // nhất cho whitelist mà KiotViet chấp nhận (document.md §11).
+    /**
+     * Chốt chặn cuối trước khi gửi đi: field lạ lọt vào thì dừng ngay. Dùng lại hằng của
+     * Order_Builder thay vì chép lại danh sách field ở đây — một nguồn sự thật duy nhất cho
+     * whitelist mà KiotViet chấp nhận (document.md §11).
+     *
+     * Dọn ô + booking trước khi ném: chốt chặn này chạy TRƯỚC create_order(), tức trước MỌI
+     * lời gọi mạng sang KiotViet trong lượt push() này, nên biết chắc chắn KiotViet chưa
+     * từng thấy đơn — dọn ở đây an toàn tuyệt đối, không có rủi ro "KiotViet đã nhận đơn
+     * thành công" như hai nhánh lỗi mạng khác (on_api_error/on_unknown). Không dọn thì
+     * booking kẹt vĩnh viễn ở pending với ô bị chiếm, không ai dọn.
+     *
+     * @param array<string,mixed> $payload
+     */
+    private function assert_allowed_payload(string $uuid, array $payload): void {
         $unexpected = array_diff(array_keys($payload), Hotel_Booking_Order_Builder::ALLOWED_FIELDS);
-        if ($unexpected !== []) {
-            throw new LogicException('Payload KiotViet chứa field không được phép: ' . implode(', ', $unexpected));
+        if ($unexpected === []) {
+            return;
         }
+        $this->bookings->delete_slots($uuid);
+        $this->bookings->delete_booking($uuid);
+        throw new LogicException('Payload KiotViet chứa field không được phép: ' . implode(', ', $unexpected));
+    }
 
-        try {
-            $order = $this->orders->create_order($payload);
-        } catch (Hotel_Booking_Api_Exception $error) {
-            return $this->on_api_error($uuid, $code, $priced, $error);
-        } catch (Throwable $error) {
-            // Ngoại lệ lạ: coi như không biết kết quả, giữ ô cho an toàn.
-            return $this->on_unknown($uuid, $code, $priced, $error->getMessage());
-        }
-
-        if (!is_array($order) || empty($order['uuid'])) {
-            return $this->on_unknown($uuid, $code, $priced, 'KiotViet không trả về Order hợp lệ.');
-        }
-
+    /**
+     * Đơn tạo thành công tại KiotViet: chốt CONFIRMED trong nguồn sự thật rồi ghi mirror.
+     *
+     * @param array<string,mixed> $priced
+     * @param array<string,mixed> $order
+     * @return array<string,mixed>
+     */
+    private function on_order_created(string $uuid, string $code, array $priced, array $order): array {
         $this->bookings->mark(
             $uuid,
             Hotel_Booking_Site_Booking_Repository::STATUS_CONFIRMED,
             ['kiotvietOrderUuid' => (string) $order['uuid']]
         );
-        Hotel_Booking_Order_Repository::make()->upsert_order($order);
+
+        // Không nuốt lỗi ghi mirror: kiểm giá trị trả về, hỏng thì log rõ để không ai phải
+        // đoán. KHÔNG đổi phản hồi trả khách — đơn đã CONFIRMED trong hotel_site_bookings,
+        // đó mới là nguồn sự thật của luồng này; hotel_orders chỉ là bảng mirror để tra cứu.
+        if (!Hotel_Booking_Order_Repository::make()->upsert_order($order)) {
+            Hotel_Booking_Logger::error(
+                'Ghi mirror hotel_orders thất bại cho đơn website đã CONFIRMED (uuid=' . $uuid
+                . '): dữ liệu nguồn sự thật (hotel_site_bookings) vẫn đúng, chỉ bảng mirror bị'
+                . ' lệch, cần đối soát thủ công.'
+            );
+        }
 
         return [
             'uuid' => $uuid,
@@ -262,15 +365,18 @@ final class Hotel_Booking_Site_Booking_Service {
         ];
     }
 
-    /** Timeout và 5xx là "không biết kết quả"; 4xx là "chắc chắn hỏng". */
+    /**
+     * Timeout và 5xx là "không biết kết quả"; 4xx là "chắc chắn hỏng".
+     *
+     * Không được dò chuỗi trong getMessage(): class-hotel-booking-http-transport.php:24 và
+     * class-hotel-booking-client.php:118 — hai nơi DUY NHẤT dựng lỗi loại-3 (retryable) —
+     * cố tình dùng thông điệp cố định ('Không thể kết nối KiotViet.', 'KiotViet tạm thời
+     * không phản hồi.') để không lộ chi tiết nội bộ ra log/response. Thông điệp không bao
+     * giờ chứa 'timeout'/'curl'/mã status, nên dò chuỗi ở đây luôn trả false — is_retryable()
+     * là tín hiệu đúng, được set true chính xác cho đúng hai trường hợp đó, dùng thẳng nó.
+     */
     private function is_indeterminate(Hotel_Booking_Api_Exception $error): bool {
-        $message = strtolower($error->getMessage());
-        foreach (['timeout', 'timed out', 'curl', '500', '502', '503', '504'] as $needle) {
-            if (str_contains($message, $needle)) {
-                return true;
-            }
-        }
-        return false;
+        return $error->is_retryable();
     }
 
     /**
@@ -289,7 +395,7 @@ final class Hotel_Booking_Site_Booking_Service {
         $lines = [];
         foreach ($request->slotIds as $slotId) {
             if (!isset($bySlotId[$slotId])) {
-                throw new InvalidArgumentException('Khung giờ không còn tồn tại, vui lòng tải lại bảng.');
+                throw new InvalidArgumentException(__('Khung giờ không còn tồn tại, vui lòng tải lại bảng.', 'homestay-plugin'));
             }
             $slot = $bySlotId[$slotId];
             $lines[] = [
@@ -314,7 +420,7 @@ final class Hotel_Booking_Site_Booking_Service {
     private function assert_adjacent(array $lines): void {
         for ($index = 1; $index < count($lines); $index++) {
             if ($lines[$index]['sortOrder'] !== $lines[$index - 1]['sortOrder'] + 1) {
-                throw new InvalidArgumentException('Chỉ đặt được các khung giờ liền kề trong cùng một ngày.');
+                throw new InvalidArgumentException(__('Chỉ đặt được các khung giờ liền kề trong cùng một ngày.', 'homestay-plugin'));
             }
         }
     }
@@ -324,11 +430,11 @@ final class Hotel_Booking_Site_Booking_Service {
         try {
             $start = new DateTimeImmutable($date . ' 00:00:00', wp_timezone());
         } catch (Exception $error) {
-            throw new InvalidArgumentException('Ngày không hợp lệ.');
+            throw new InvalidArgumentException(__('Ngày không hợp lệ.', 'homestay-plugin'));
         }
         $start = $start->modify('+' . (int) $firstLine['startMinute'] . ' minutes');
         if (!$start instanceof DateTimeImmutable || $start->getTimestamp() <= time()) {
-            throw new InvalidArgumentException('Khung giờ đã qua, vui lòng chọn thời điểm khác.');
+            throw new InvalidArgumentException(__('Khung giờ đã qua, vui lòng chọn thời điểm khác.', 'homestay-plugin'));
         }
     }
 

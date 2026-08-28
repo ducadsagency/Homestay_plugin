@@ -48,10 +48,36 @@ final class Hotel_Booking_Site_Booking_Controller extends Hotel_Booking_Rest_Con
 
             $result = $this->service->book($dto, $this->idempotency_key($request, $dto));
 
-            // 202 cho đơn chưa xác định kết quả: đã ghi nhận nhưng chưa xác nhận xong.
-            $status = $result['status'] === Hotel_Booking_Site_Booking_Repository::STATUS_CONFIRMED ? 201 : 202;
-            return $this->ok($result, $status);
+            return $this->ok($result, $this->status_for($result['status']));
         });
+    }
+
+    /**
+     * Ánh xạ TƯỜNG MINH cả bốn trạng thái database ra mã HTTP — không để nhánh mặc định
+     * ngầm quyết, vì present() trả thẳng status đọc từ database và có tới bốn giá trị chứ
+     * không phải ba:
+     *   - confirmed -> 201: đơn đã tạo xong ở KiotViet.
+     *   - pending   -> 202: booking kẹt ở pending nếu tiến trình PHP chết giữa claim_slots()
+     *                  và mark() — khách bấm lại cùng khoá idempotency sẽ gặp trạng thái
+     *                  này qua present(), xếp cùng nhóm "chưa xong" với unknown.
+     *   - unknown   -> 202: đã ghi nhận nhưng chưa xác nhận xong với KiotViet (timeout/5xx).
+     *   - failed    -> 200: đã xử lý XONG, kết quả xác định là hỏng — không phải 4xx/5xx vì
+     *                  đơn đã chốt và ô đã trả lại, dùng 4xx/5xx ở đây sẽ kích hoạt retry tự
+     *                  động vô nghĩa ở tầng HTTP client. Thân phản hồi mang data.status và
+     *                  data.code để khách gọi lễ tân.
+     *
+     * match không có nhánh default sẽ ném UnhandledMatchError (500) nếu database có giá trị
+     * status lạ chưa từng tính tới — mặc định an toàn nhất khi gặp giá trị lạ là coi như
+     * "chưa xong" (202) thay vì báo lỗi hoặc âm thầm coi là thành công/thất bại.
+     */
+    private function status_for(string $status): int {
+        return match ($status) {
+            Hotel_Booking_Site_Booking_Repository::STATUS_CONFIRMED => 201,
+            Hotel_Booking_Site_Booking_Repository::STATUS_FAILED => 200,
+            Hotel_Booking_Site_Booking_Repository::STATUS_PENDING,
+            Hotel_Booking_Site_Booking_Repository::STATUS_UNKNOWN => 202,
+            default => 202,
+        };
     }
 
     private function idempotency_key(WP_REST_Request $request, Hotel_Booking_Site_Booking_Request $dto): string {
