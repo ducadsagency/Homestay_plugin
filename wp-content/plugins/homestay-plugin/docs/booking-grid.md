@@ -250,7 +250,7 @@ Một lượt đặt là **một phòng, một ngày, các khung giờ liền k�
 hai lượt.
 
 "Liền kề" là **thứ tự** khung giờ liên tiếp trong danh sách của phòng (`sortOrder`),
-không phải giờ đồng hồ sát nhau — xem `Site_Booking_Service::book()` và
+không phải giờ đồng hồ sát nhau — xem `Site_Booking_Service::assert_adjacent()` và
 `Combo_Pricer::runs()`. Phân biệt này quan trọng vì danh mục mẫu chừa ít nhất một tiếng
 dọn phòng giữa hai ca, nên hai ca liền kề gần như không bao giờ sát giờ nhau. Lưu ý:
 khoảng dọn phòng đó là cách dữ liệu mẫu được nhập, **không phải ràng buộc được kiểm** —

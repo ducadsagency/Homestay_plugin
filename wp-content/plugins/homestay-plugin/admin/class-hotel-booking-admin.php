@@ -5,6 +5,10 @@
  * PHẠM VI (docs/phases/README.md): các trang này chỉ ĐỌC dữ liệu mirror và chạy thao tác
  * đồng bộ. KHÔNG có chức năng sửa hay huỷ booking, vì tài liệu KiotViet không công bố
  * endpoint tương ứng (document.md §1, §11) và Task 7 ghi rõ "không tạo CRUD booking".
+ *
+ * NGOẠI LỆ: Hotel_Booking_Catalog_Page (menu "Cơ sở & Phòng") GHI đầy đủ vào nhóm bảng
+ * hotel_site_* — danh mục của website, không phải dữ liệu gương KiotViet. Đừng đọc câu
+ * "chỉ ĐỌC" ở trên rồi bỏ qua màn đó khi rà quyền ghi/nonce. Xem docblock của lớp ấy.
  */
 defined('ABSPATH') || exit;
 

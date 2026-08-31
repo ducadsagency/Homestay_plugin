@@ -127,10 +127,17 @@ final class Hotel_Booking_Site_Seeder {
     }
 
     /**
-     * Giành quyền chạy seeder bằng add_option(): đó là một câu INSERT duy nhất trên cột
-     * option_name có UNIQUE KEY, nên khi nhiều request cùng bắn plugins_loaded (front-end,
-     * admin, REST, cron đều bắn hook này ngay sau khi kích hoạt plugin), đúng một request
-     * giành được cờ — các request còn lại nhận về false và thoát ngay, không chạm bảng nào.
+     * Giành quyền chạy seeder bằng add_option(). Đúng một request thắng, các request còn
+     * lại nhận false và thoát ngay, không chạm bảng nào — nhưng CƠ CHẾ không phải là
+     * "UNIQUE KEY chặn câu INSERT thứ hai". Câu lệnh thật trong core là
+     * `INSERT ... ON DUPLICATE KEY UPDATE` (wp-includes/option.php:1140), nó KHÔNG bao giờ
+     * báo lỗi trùng khoá. Kẻ thua nhận false vì UPDATE ghi đè đúng giá trị cũ nên MySQL
+     * báo 0 hàng bị ảnh hưởng, `$wpdb->query()` trả 0, và add_option() coi 0 là thất bại.
+     *
+     * HỆ QUẢ PHẢI NHỚ KHI SỬA: an toàn ở đây phụ thuộc việc claim() luôn ghi CÙNG MỘT
+     * chuỗi hằng 'running'. Đổi sang giá trị biến thiên (timestamp, PID... để dễ debug —
+     * một việc rất tự nhiên) thì UPDATE thật sự đổi giá trị, MySQL báo có hàng bị ảnh
+     * hưởng cho CẢ HAI request, cả hai cùng thắng, và seeder chạy hai lần trong im lặng.
      *
      * Nếu tiến trình chết giữa chừng (mất kết nối, PHP timeout, insert lỗi...), cờ sẽ kẹt
      * ở 'running' và seeder sẽ KHÔNG tự chạy lại. Đây là đánh đổi có chủ đích: cờ kẹt để

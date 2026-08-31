@@ -265,7 +265,7 @@ final class Hotel_Booking_Catalog_Page {
 
         // Bất biến bắt buộc sau khi ghi: sortOrder của một phòng phải là dãy 1..N liên tục,
         // không thủng, không trùng. "Liền kề" ở Combo_Pricer::runs() và ràng buộc chọn ô ở
-        // Site_Booking_Service::book() (dòng ~422) đều so sortOrder LIÊN TIẾP, không so giờ
+        // Site_Booking_Service::assert_adjacent() (dòng ~422) đều so sortOrder LIÊN TIẾP, không so giờ
         // giấc — thủng một số là hai ca sát nhau bị coi là không liền kề (task-12-addendum.md
         // mục A4). renumber() sắp theo thứ tự admin yêu cầu rồi đánh số lại trọn gói MỘT LẦN
         // trong bộ nhớ trước khi chạm DB — không đánh dở dang (task-12-fix mục F4: tách thuần
@@ -313,7 +313,7 @@ final class Hotel_Booking_Catalog_Page {
      *
      * Bất biến đảm bảo: với MỌI $valid (kể cả requestedOrder trùng nhau hoặc có lỗ hổng số),
      * kết quả luôn có sortOrder là dãy 1..N liên tục, không thủng, không trùng — vì
-     * Site_Booking_Service::book() (:422) và Combo_Pricer::runs() (:85) định nghĩa "liền kề"
+     * Site_Booking_Service::assert_adjacent() (:422) và Combo_Pricer::runs() (:86) định nghĩa "liền kề"
      * bằng đúng tính liên tục này, không phải theo giờ giấc.
      *
      * @param array<int,array{id:int,requestedOrder:int}&array<string,mixed>> $valid

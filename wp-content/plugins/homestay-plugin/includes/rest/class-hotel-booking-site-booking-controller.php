@@ -66,9 +66,13 @@ final class Hotel_Booking_Site_Booking_Controller extends Hotel_Booking_Rest_Con
      *                  động vô nghĩa ở tầng HTTP client. Thân phản hồi mang data.status và
      *                  data.code để khách gọi lễ tân.
      *
-     * match không có nhánh default sẽ ném UnhandledMatchError (500) nếu database có giá trị
-     * status lạ chưa từng tính tới — mặc định an toàn nhất khi gặp giá trị lạ là coi như
-     * "chưa xong" (202) thay vì báo lỗi hoặc âm thầm coi là thành công/thất bại.
+     * match dưới đây CÓ nhánh `default => 202`, và đó là cố ý. Nếu bỏ nhánh đó thì một giá
+     * trị status lạ trong database sẽ ném UnhandledMatchError và thành lỗi 500. Với một
+     * trạng thái chưa từng tính tới, coi như "chưa xong" (202) an toàn hơn cả báo lỗi lẫn
+     * âm thầm coi là thành công/thất bại.
+     *
+     * Đánh đổi: thêm một trạng thái mới mà quên sửa hàm này thì nó lặng lẽ trả 202 chứ
+     * không có gì báo cho bạn biết. Sửa hàm này mỗi khi thêm STATUS_* mới.
      */
     private function status_for(string $status): int {
         return match ($status) {

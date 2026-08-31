@@ -239,10 +239,22 @@ final class Hotel_Booking_Bookings_Page {
      *
      * CẨN THẬN: checkInTime trong hotel_site_bookings là GIỜ TƯỜNG THUẬT CỦA WEB
      * (wp_timezone()), không phải UTC — xem bình luận tại
-     * Hotel_Booking_Site_Booking_Service::booking_row(). Nên KHÔNG được đưa thẳng vào
-     * wp_date()/mysql2date() với giả định UTC: chúng sẽ cộng thêm một lần lệch múi giờ
-     * nữa và hiện sai giờ. Ở đây dựng lại DateTimeImmutable với đúng wp_timezone() rồi
-     * mới format, tức chỉ đổi CÁCH VIẾT chứ không đổi thời điểm.
+     * Hotel_Booking_Site_Booking_Service::booking_row(). Nên không được cho nó đi qua bất
+     * cứ thứ gì coi chuỗi này là UTC.
+     *
+     * ĐÍNH CHÍNH bản viết trước của chính bình luận này, vì nó nêu sai thủ phạm:
+     * mysql2date() KHÔNG giả định UTC — nó parse bằng đúng wp_timezone()
+     * (wp-includes/functions.php:40-41) nên gọi thẳng mysql2date() vào cột này sẽ ra kết
+     * quả ĐÚNG. wp_date() cũng không cộng lệch: nó chỉ nhận Unix timestamp và trả về
+     * false nếu đưa vào một chuỗi (dòng 247-249).
+     *
+     * Nguy hiểm thật nằm chỗ khác: WordPress ép date_default_timezone_set('UTC') toàn cục
+     * (wp-settings.php:73), nên strtotime() hay new DateTime() KHÔNG kèm múi giờ sẽ hiểu
+     * chuỗi này là UTC và lệch đúng một lần offset.
+     *
+     * Hàm dưới đây nêu múi giờ tường minh nên miễn nhiễm, chỉ đổi CÁCH VIẾT chứ không đổi
+     * thời điểm; giữ nó thay cho mysql2date() vì nó trả nguyên giá trị thô khi parse hỏng,
+     * còn mysql2date() trả false và sẽ in ra ô trống.
      */
     public static function site_time(string $value): string {
         $parsed = DateTimeImmutable::createFromFormat('Y-m-d H:i:s', $value, wp_timezone());

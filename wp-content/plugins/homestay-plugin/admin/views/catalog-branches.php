@@ -33,7 +33,7 @@ defined('ABSPATH') || exit;
     <?php endif; ?>
 
     <?php if ($context['tree'] === []) : ?>
-        <p><?php esc_html_e('Chưa có cơ sở nào. Kích hoạt lại plugin để nạp dữ liệu khởi tạo.', 'homestay-plugin'); ?></p>
+        <p><?php esc_html_e('Chưa có cơ sở nào. Hãy tải lại trang. Nếu vẫn trống, kiểm tra tuỳ chọn hotel_booking_site_seeded trong cơ sở dữ liệu: nếu nó đang mắc ở giá trị "running" thì lần nạp dữ liệu trước đã dừng giữa chừng.', 'homestay-plugin'); ?></p>
     <?php endif; ?>
 
     <?php foreach ($context['tree'] as $node) : ?>

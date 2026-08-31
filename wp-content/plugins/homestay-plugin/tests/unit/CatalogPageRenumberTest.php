@@ -6,8 +6,8 @@ use PHPUnit\Framework\TestCase;
 /**
  * Bất biến bắt buộc của Hotel_Booking_Catalog_Page::renumber(): sau khi ghi, sortOrder của
  * một phòng phải là dãy 1..N liên tục, không thủng, không trùng — vì "liền kề" được định
- * nghĩa bằng sortOrder LIÊN TIẾP tại Site_Booking_Service::book() (:422) và
- * Combo_Pricer::runs() (:85), không phải theo giờ giấc hay id. Reviewer chỉ ra đây là chỗ
+ * nghĩa bằng sortOrder LIÊN TIẾP tại Site_Booking_Service::assert_adjacent() (:422) và
+ * Combo_Pricer::runs() (:86), không phải theo giờ giấc hay id. Reviewer chỉ ra đây là chỗ
  * đáng test nhất của Task 12: mảng PHP thuần, không chạm $wpdb/$_POST (task-12-fix mục F4).
  *
  * QUAN TRỌNG: test này VIẾT XONG NHƯNG CHƯA CHẠY — máy viết không có PHP CLI. Xem

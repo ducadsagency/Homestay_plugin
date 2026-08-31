@@ -3,7 +3,8 @@
  * Đổ dữ liệu thật vào bảng lịch.
  *
  * Hotel_Booking_Grid_Provider cố ý không biết dữ liệu nằm ở đâu; nó mở bốn filter rồi
- * chờ. Trước đây không ai hook vào nên bảng luôn trống. Lớp này là người hook vào.
+ * chờ. Trước đây không có nguồn dữ liệu THẬT nào hook vào nên bảng luôn trống — chỉ có
+ * nguồn xem thử, và nó chỉ chạy khi bật preview="1". Lớp này là nguồn thật.
  *
  * Không sửa Grid_Provider, không sửa Grid_Schema, không sửa CSS.
  */
