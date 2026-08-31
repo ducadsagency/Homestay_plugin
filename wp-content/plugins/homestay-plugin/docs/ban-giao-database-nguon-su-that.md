@@ -91,9 +91,26 @@ Khi có API thật, quyết định lại bước này bằng bằng chứng.
 | 11 bảng gương KiotViet có thể đang là MyISAM | `dbDelta` **không bao giờ** đổi engine của bảng đã tồn tại. Nếu muốn transaction cho nhóm bảng đó thì phải `ALTER TABLE ... ENGINE=InnoDB` bằng tay. Sáu bảng `hotel_site_*` không dính vì chúng là bảng mới. |
 | Lost update giữa hai tab ở màn danh mục | Hai tab cùng sửa một tập khung giờ: cả hai qua kiểm, ai ghi sau thắng, im lặng. Chặn thật cần cột `version`/`updatedAt` so ở `WHERE` của từng `UPDATE`. |
 | `bin/check-strings.py` không phủ lưới | Nó chỉ đối chiếu `booking-demo.js` với shortcode demo. Nhóm `booking-grid*.js` không được kiểm. Đã đối chiếu tay một lần: 49 khoá đều có. Đáng mở rộng — nhưng cảnh báo cho người mở rộng: regex `text\.([A-Za-z]+)` bắt nhầm đuôi của `context.` và bắt nhầm `text.replace()`. |
-| **Rate limit của route công khai không nguyên tử** | `Hotel_Booking_Rate_Limiter::check()` đọc `get_transient()` rồi mới `set_transient()`. Không có object cache thì đó chỉ là `get_option()`/`update_option()` — không có tăng nguyên tử. Nhiều request đồng thời cùng đọc được số cũ nên cùng lọt qua, hạn mức 10 req/60s không giữ được dưới burst. **Đây là mã có sẵn trên `master`, nhánh này không sửa nó** — nhưng nhánh này thêm một route ghi công khai (`POST /site-bookings`) mỗi lần gọi là một lần chiếm ô thật và một lần gọi KiotViet, nên nó gánh nặng hơn trước nhiều. Sửa bằng bộ đếm nguyên tử thật (`INSERT ... ON DUPLICATE KEY UPDATE count = count + 1`, hoặc `wp_cache_incr()` nếu có object cache). |
-| **Idempotency-Key không ràng buộc với nội dung yêu cầu** | `Site_Booking_Service::book()` thấy khoá trùng là trả thẳng đơn cũ, không so nội dung. Luồng anh em trong chính repo này làm đúng: `Booking_Controller` + `Intent_Repository::request_hash()` trả `409 IDEMPOTENCY_CONFLICT` khi khoá trùng mà nội dung khác, và có test ghim hành vi (`tests/unit/IdempotencyHashTest.php`). **Cố ý chưa sửa trong nhánh này:** fix đúng cần thêm cột `requestHash` và một hàm băm ổn định; nếu băm không ổn định thì một lần thử lại hợp lệ sẽ bị từ chối nhầm — tức đổi một rủi ro lý thuyết lấy một lỗi chặn khách đặt phòng thật, trong môi trường không chạy được một dòng test nào để biết. Làm khi chạy được test, theo đúng mẫu `request_hash()` đã có. |
 | `syncError` hiện nguyên văn cho quản trị viên | Cột này có hai đường ghi. Đường `on_api_error()` chỉ nhận chuỗi cố định. Đường `on_unknown()` nhận message tuỳ ý từ nhánh `catch (Throwable)` trong `push()` — hiện **không** có đường thực thi nào ném ngoại lệ non-`Api_Exception`, và người xem là `manage_options`. Giữ nguyên vì với trạng thái `unknown` chủ nhà **phải** đối soát tay và thông điệp thô là dữ kiện có giá trị thật. Muốn làm cứng thì đổi nhánh `catch (Throwable)` sang chuỗi cố định — `on_unknown()` đã log đầy đủ nên không mất dữ kiện. |
+
+## 5b. Hai thứ vừa được sửa — cần kiểm kỹ nhất khi có môi trường thật
+
+Cả hai chưa từng được chạy một lần nào.
+
+**Rate limit giờ đếm bằng một câu SQL nguyên tử** thay cho cặp `get_transient()` /
+`set_transient()` cũ. Cửa sổ thời gian nằm trong TÊN option, giá trị là số thuần để cộng
+được ngay trong SQL. Hàm **cố ý cho request đi tiếp khi có trục trặc** — rate limit là lớp
+phòng lạm dụng; chặn nhầm thì khách không đặt được phòng, tệ hơn hẳn tạm thời không giới
+hạn. Chống đặt trùng vẫn nằm ở UNIQUE KEY, không phụ thuộc hàm này.
+
+Cần kiểm: bắn khoảng 50 request song song vào một route rồi đếm số lọt qua — phải dừng
+đúng ở hạn mức. Kiểm thêm số hàng `wp_options` có tên bắt đầu bằng `hb_rl_` sau vài giờ
+chạy: con số phải ổn định, không tăng vô hạn.
+
+**Idempotency-Key giờ so cả nội dung yêu cầu** (cột `requestHash` mới, DB version 1.2.1).
+Cần kiểm hai đường: gửi lại y nguyên cùng khoá thì phải trả về đúng đơn cũ và KHÔNG tạo
+đơn thứ hai; gửi cùng khoá nhưng đổi số điện thoại thì phải nhận 409 `IDEMPOTENCY_CONFLICT`,
+và panel phải tự đổi khoá để lần bấm kế tiếp không bị kẹt.
 
 ## 6. Những chỗ dễ hiểu nhầm — đọc trước khi sửa
 

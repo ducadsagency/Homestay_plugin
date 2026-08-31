@@ -158,7 +158,11 @@ window.HotelBookingGrid = window.HotelBookingGrid || {};
                      * nguyên khoảng trống. Tắt một ca ở giữa mà vẫn dùng vị trí thì JS coi
                      * hai ca hai bên là liền kề, cho khách chọn, rồi máy chủ từ chối bằng
                      * HTTP 400 sau khi khách đã điền xong thông tin. */
-                    slotOrder[room.id + '|' + slot.id] = Number(slot.sortOrder) || (position + 1);
+                    var order = Number(slot.sortOrder);
+                    // isFinite chứ không phải ||: sortOrder bằng 0 là giá trị hợp lệ, còn
+                    // || sẽ coi 0 là thiếu rồi quay lại đoán bằng vị trí — đúng cái sai mà
+                    // dòng này sinh ra để chấm dứt.
+                    slotOrder[room.id + '|' + slot.id] = isFinite(order) ? order : (position + 1);
                 });
             });
 

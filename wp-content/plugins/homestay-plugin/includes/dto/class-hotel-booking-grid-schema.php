@@ -228,10 +228,12 @@ final class Hotel_Booking_Grid_Schema {
                 continue;
             }
             $position++;
-            $order = (int) ($row['sortOrder'] ?? 0);
+            // Phân biệt "nguồn không cấp khoá" với "giá trị bằng 0". Dùng $order > 0 sẽ âm
+            // thầm thay một sortOrder 0 hợp lệ bằng vị trí đoán được — đúng loại suy đoán
+            // mà cột này sinh ra để chấm dứt.
             $out[] = [
                 'id' => $id,
-                'sortOrder' => $order > 0 ? $order : $position,
+                'sortOrder' => array_key_exists('sortOrder', $row) ? (int) $row['sortOrder'] : $position,
                 'label' => self::text($row['label'] ?? '', 60),
                 'start' => self::text($row['start'] ?? '', 20),
                 'end' => self::text($row['end'] ?? '', 20),
