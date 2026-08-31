@@ -2,17 +2,17 @@
 /**
  * Plugin Name: Homestay Plugin
  * Plugin URI:  https://example.com/homestay-plugin
- * Description: Backend đặt phòng đồng bộ KiotViet Hotel. Chỉ cung cấp REST API cho frontend độc lập, không tạo giao diện.
- * Version:     1.2.0
- * Requires at least: 6.0
+ * Description: Đặt phòng homestay đồng bộ KiotViet Hotel: REST API cho frontend độc lập, bảng lịch đặt phòng [homestay_booking_grid] và màn hình quản trị.
+ * Version:     1.3.0
+ * Requires at least: 6.6
  * Requires PHP: 8.1
  * Text Domain: homestay-plugin
  * License:     GPL-2.0-or-later
  */
 defined('ABSPATH') || exit;
 
-define('HOTEL_BOOKING_VERSION', '1.2.0');
-define('HOTEL_BOOKING_DB_VERSION', '1.2.1');
+define('HOTEL_BOOKING_VERSION', '1.3.0');
+define('HOTEL_BOOKING_DB_VERSION', '1.2.2');
 define('HOTEL_BOOKING_FILE', __FILE__);
 define('HOTEL_BOOKING_DIR', plugin_dir_path(__FILE__));
 

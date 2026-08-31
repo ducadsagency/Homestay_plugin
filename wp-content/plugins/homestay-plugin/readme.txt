@@ -1,14 +1,14 @@
 === Homestay Plugin ===
 Contributors: homestay
 Tags: booking, hotel, kiotviet, rest-api
-Requires at least: 6.0
-Tested up to: 6.6
+Requires at least: 6.6
+Tested up to: 6.7
 Requires PHP: 8.1
-Stable tag: 1.2.0
+Stable tag: 1.3.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
-Backend đặt phòng đồng bộ KiotViet Hotel. Chỉ cung cấp REST API, không tạo giao diện.
+Đặt phòng homestay đồng bộ KiotViet Hotel: REST API, bảng lịch đặt phòng cho khách và màn hình quản trị.
 
 == Description ==
 
@@ -65,6 +65,15 @@ Nếu frontend nằm ở tên miền khác WordPress, phải khai báo origin tr
 không trình duyệt sẽ chặn toàn bộ request.
 
 == Changelog ==
+
+= 1.3.0 =
+* Luồng đặt phòng mới lấy database làm nguồn sự thật: chiếm ô trước, đẩy KiotViet sau.
+* Shortcode `[homestay_booking_grid]`: bảng lịch phòng × ngày × ca cho khách đặt trực tiếp.
+* Trang Cơ sở & Phòng: quản lý chi nhánh, phòng, ca và quy tắc giảm giá combo.
+* Đối soát tự động đơn `unknown`: cron 5 phút + nút "Đối soát ngay" trong quản trị; đơn
+  xác nhận được thì chốt, đơn chắc chắn chưa tạo thì trả ô cho khách khác.
+* Idempotency-Key kiểm cả nội dung yêu cầu; rate limit đếm nguyên tử bằng một câu SQL.
+* Yêu cầu WordPress tối thiểu nâng lên 6.6.
 
 = 1.2.0 =
 * Thêm màn hình quản trị: danh sách đặt phòng có bộ lọc, chi tiết đặt phòng, trang vận hành.
