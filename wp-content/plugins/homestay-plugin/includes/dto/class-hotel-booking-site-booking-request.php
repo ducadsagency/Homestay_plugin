@@ -37,6 +37,35 @@ final class Hotel_Booking_Site_Booking_Request {
         public readonly string $note
     ) {}
 
+    /**
+     * Vân tay của NỘI DUNG yêu cầu, để phát hiện một Idempotency-Key bị dùng lại cho một
+     * đơn khác. Xem Hotel_Booking_Idempotency_Conflict_Exception để biết vì sao phải chặn.
+     *
+     * Bám đúng nguyên tắc của Hotel_Booking_Intent_Repository::request_hash(): chỉ băm
+     * những gì khách thực sự quyết định. Giá/tổng/giảm giá KHÔNG tham gia — chúng do máy
+     * chủ tính, đưa vào đây thì cùng một yêu cầu sẽ đổi vân tay mỗi lần quản trị viên sửa
+     * bảng giá, và một lần thử lại hợp lệ sẽ bị từ chối oan.
+     *
+     * slotIds được SẮP XẾP trước khi băm: from_array() giữ nguyên thứ tự client gửi, nên
+     * cùng một tập ca gửi theo thứ tự khác nhau vẫn phải ra cùng một vân tay. Đây chính là
+     * chỗ dễ làm hàm băm mất tính ổn định nhất.
+     */
+    public function hash(): string {
+        $slotIds = $this->slotIds;
+        sort($slotIds, SORT_NUMERIC);
+        return hash('sha256', (string) wp_json_encode([
+            'roomId' => $this->roomId,
+            'date' => $this->date,
+            'slotIds' => $slotIds,
+            'customerName' => $this->customerName,
+            'phone' => $this->phone,
+            'email' => $this->email,
+            'adultQuantity' => $this->adultQuantity,
+            'childQuantity' => $this->childQuantity,
+            'note' => $this->note,
+        ]));
+    }
+
     /** @param array<string,mixed> $raw */
     public static function from_array(array $raw): self {
         $roomId = absint($raw['roomId'] ?? 0);

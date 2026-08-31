@@ -322,7 +322,14 @@
             }).then(function (result) {
                 guest.setBusy(false);
 
-                if (result.status === 409) {
+                /* 409 giờ có HAI nghĩa. BOOKING_CONFLICT là "ô vừa bị người khác đặt
+                 * mất" — đóng panel, xoá lựa chọn, tải lại bảng là đúng. Mọi mã 409 khác
+                 * (hiện có IDEMPOTENCY_CONFLICT) thì làm vậy là SAI: ô vẫn còn trống, xoá
+                 * lựa chọn của khách chẳng giải quyết gì, và câu "ô vừa bị đặt mất" là lời
+                 * giải thích sai sự thật. Những mã đó đi tiếp xuống nhánh lỗi chung để
+                 * khách đọc đúng thông điệp máy chủ gửi về. */
+                var errorCode = (result.json && result.json.error && result.json.error.code) || '';
+                if (result.status === 409 && errorCode !== 'IDEMPOTENCY_CONFLICT') {
                     /*
                      * SUA P (bo sung, Luot G): 409 truoc day chi di qua announce() —
                      * vung .hb-grid__sr bi an bang width:1px/height:1px/overflow:hidden,
@@ -343,10 +350,21 @@
                     return;
                 }
                 if (result.status >= 400) {
-                    // SỬA O: KHÔNG renew Idempotency-Key ở đây — 400 nghĩa là validate
-                    // hỏng, CHƯA bản ghi nào được tạo, khoá chưa bị tiêu thụ nên dùng
-                    // lại an toàn; dùng lại còn đúng ngữ nghĩa hơn (đây không phải một
-                    // lượt thử mới, chỉ là sửa lại một yêu cầu chưa từng được xử lý).
+                    /* IDEMPOTENCY_CONFLICT BẮT BUỘC phải đổi khoá, khác hẳn 400.
+                     *
+                     * Nó nghĩa là khoá của lượt này ĐÃ tiêu thụ cho một đơn có nội dung
+                     * khác — thường là: gửi lần đầu thành công nhưng mất phản hồi mạng,
+                     * khách sửa lại số điện thoại rồi bấm gửi lần nữa. Giữ nguyên khoá thì
+                     * mọi lần bấm sau đều va đúng xung đột ấy và khách KẸT VĨNH VIỄN trong
+                     * panel, không còn đường nào đi tiếp. Đổi khoá cho họ một lượt thử mới.
+                     *
+                     * 400 thì ngược lại: validate hỏng nên CHƯA bản ghi nào được tạo, khoá
+                     * chưa bị tiêu thụ. Giữ nguyên khoá vừa an toàn vừa đúng ngữ nghĩa —
+                     * đây không phải lượt thử mới, chỉ là sửa lại một yêu cầu chưa từng
+                     * được xử lý. */
+                    if (errorCode === 'IDEMPOTENCY_CONFLICT') {
+                        guest.renewIdempotencyKey();
+                    }
                     guest.setError((result.json && result.json.message) || text.networkError || '');
                     return;
                 }

@@ -32,7 +32,7 @@ final class Hotel_Booking_Site_Booking_Service {
     public function book(Hotel_Booking_Site_Booking_Request $request, string $idempotencyKey): array {
         $existing = $this->bookings->find_by_idempotency($idempotencyKey);
         if ($existing !== null) {
-            return $this->present($existing);
+            return $this->present_same_request($existing, $request->hash());
         }
 
         $room = $this->catalog->room($request->roomId);
@@ -96,6 +96,32 @@ final class Hotel_Booking_Site_Booking_Service {
      *                                   đã được cập nhật qua tham chiếu); response present()
      *                                   sẵn nếu đây thực ra là cú bấm đúp trùng idempotencyKey
      */
+    /**
+     * Trả về đơn đã tồn tại — nhưng CHỈ KHI nội dung yêu cầu khớp với lần ghi đầu.
+     *
+     * Cả ba nơi tra theo Idempotency-Key đều đi qua đây thay vì gọi thẳng present(), để
+     * không nơi nào lỡ quên bước so sánh. Trả thẳng bản ghi tìm được là đưa mã đơn, trạng
+     * thái và số tiền cho một yêu cầu chưa chứng minh được nó là chủ đơn đó — khoá
+     * idempotency chỉ là một chuỗi client tự đặt, không phải bằng chứng danh tính.
+     *
+     * hash_equals() thay vì !== : đang so chuỗi băm nên dùng phép so thời gian hằng định.
+     *
+     * Chuỗi rỗng = hàng ghi trước khi có cột requestHash. Không có gì để so thì giữ nguyên
+     * hành vi cũ, đừng từ chối oan một khách hợp lệ vì dữ liệu cũ.
+     *
+     * @param array<string,mixed> $existing
+     * @return array<string,mixed>
+     */
+    private function present_same_request(array $existing, string $requestHash): array {
+        $storedHash = (string) ($existing['requestHash'] ?? '');
+        if ($storedHash !== '' && !hash_equals($storedHash, $requestHash)) {
+            throw new Hotel_Booking_Idempotency_Conflict_Exception(
+                __('Idempotency-Key này đã được dùng cho một đơn khác. Hãy gửi lại bằng khoá mới.', 'homestay-plugin')
+            );
+        }
+        return $this->present($existing);
+    }
+
     private function insert_booking_with_retry(array $row, string $idempotencyKey, string &$code): ?array {
         if ($this->bookings->insert_booking($row)) {
             return null;
@@ -105,8 +131,8 @@ final class Hotel_Booking_Site_Booking_Service {
         if ($existing !== null) {
             // Đóng lỗ TOCTOU: request kia ghi xong đúng vào khoảng giữa lần kiểm tra ở
             // đầu book() và lần INSERT ở trên. Trả về đơn đó, đừng báo lỗi cho một cú
-            // bấm đúp.
-            return $this->present($existing);
+            // bấm đúp — nhưng vẫn phải là ĐƠN CỦA CÙNG YÊU CẦU, xem present_same_request().
+            return $this->present_same_request($existing, (string) $row['requestHash']);
         }
 
         // Không phải trùng idempotencyKey thì chỉ còn khả năng trùng code: sinh code mới
@@ -122,7 +148,7 @@ final class Hotel_Booking_Site_Booking_Service {
         // trước khi kết luận là lỗi thật, kẻo báo lỗi oan cho một cú bấm đúp.
         $existing = $this->bookings->find_by_idempotency($idempotencyKey);
         if ($existing !== null) {
-            return $this->present($existing);
+            return $this->present_same_request($existing, (string) $row['requestHash']);
         }
 
         throw new RuntimeException('Không ghi được đơn đặt phòng.');
@@ -509,6 +535,7 @@ final class Hotel_Booking_Site_Booking_Service {
             'kiotvietOrderUuid' => null,
             'syncError' => null,
             'idempotencyKey' => $idempotencyKey,
+            'requestHash' => $request->hash(),
         ];
     }
 

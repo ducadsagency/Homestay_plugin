@@ -12,7 +12,7 @@
 defined('ABSPATH') || exit;
 
 define('HOTEL_BOOKING_VERSION', '1.2.0');
-define('HOTEL_BOOKING_DB_VERSION', '1.2.0');
+define('HOTEL_BOOKING_DB_VERSION', '1.2.1');
 define('HOTEL_BOOKING_FILE', __FILE__);
 define('HOTEL_BOOKING_DIR', plugin_dir_path(__FILE__));
 
