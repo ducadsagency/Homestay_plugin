@@ -547,25 +547,40 @@ Phần này nói thẳng để không ai hiểu nhầm mức độ tin cậy.
 | Zero-rename: 61 field KiotViet giữ nguyên tên | Rename count = 0 |
 | OpenAPI: 30 tham chiếu `$ref` | 0 tham chiếu hỏng |
 
+### Đã chạy thật trên WordPress (2026-08-31)
+
+Chạy trên WP 6.7.2 + PHP 8.2.33 + MariaDB 11.4.4, `WP_DEBUG` bật.
+
+| Hạng mục | Kết quả |
+|---|---|
+| `php -l` toàn bộ | 113 file, **0 lỗi** |
+| Bộ test PHPUnit 10.5 | **109 test / 183 assertion — toàn bộ đạt** |
+| Kích hoạt plugin | Tạo đủ 17 bảng, seeder nạp 6 cơ sở / 9 phòng / 30 ca / 12 quy tắc combo |
+| 4 màn hình quản trị + sửa phòng + tab combo | HTTP 200, không lỗi PHP nào |
+| Lưu phòng qua form quản trị | Ghi DB đúng, giữ nguyên tiếng Việt |
+| Shortcode `[homestay_booking_grid]` trên frontend | Render đủ bảng, CSS/JS, payload nhúng |
+| 11 route REST | Đăng ký đủ; `GET /grid` trả đúng dữ liệu |
+| Đặt phòng qua `POST /site-bookings` | Tạo đơn, tính combo đúng, trả ô lại khi đẩy KiotViet thất bại |
+| Chạy cùng WooCommerce | Không xung đột; Action Scheduler khả dụng |
+
 ### CHƯA từng chạy
 
 | Hạng mục | Tình trạng |
 |---|---|
-| `php -l` trên toàn bộ file | Chưa chạy — máy phát triển không cài PHP |
-| 59 test case PHPUnit | Chưa chạy lần nào |
-| Mở màn hình quản trị trong trình duyệt | Chưa |
-| Bấm qua giao diện demo | Chưa |
-| Gọi API KiotViet thật | Chưa |
+| Gọi API KiotViet thật | Chưa — cần PublicApiKey thật |
+| Webhook từ KiotViet | Chưa |
+| Thao tác JavaScript trên trình duyệt (chọn ô, panel khách) | Chưa |
+| Chạy cùng plugin dashboardd | Chưa |
 
-Việc bỏ qua môi trường PHP là quyết định của chủ dự án. Hệ quả cần nói rõ: **kiểm tra tĩnh loại được nhóm lỗi cấu trúc, nhưng không chứng minh plugin chạy đúng.** Ba script trong `bin/` không bắt được lỗi cú pháp PHP thật, lỗi logic, lỗi SQL, hay bất cứ thứ gì chỉ lộ ra khi mở trình duyệt.
+**Kiểm tra tĩnh không chứng minh plugin chạy đúng**, nhưng phần động ở bảng trên thì có. Phần còn thiếu tập trung ở ranh giới với KiotViet — chỗ duy nhất không mô phỏng được nếu không có khoá thật.
 
 ### Việc nên làm trước khi lên production
 
-1. Cài PHP 8.1 và Composer, chạy `composer verify` — 59 test case đang nằm không
-2. Kích hoạt plugin trên môi trường thử, mở đủ ba trang quản trị
-3. Bấm hết luồng demo với PublicApiKey thật
-4. Kiểm tra webhook bằng một sự kiện thật từ KiotViet
-5. Xác nhận base URL KiotViet đúng như giả định trong mục 3
+1. Điền PublicApiKey thật rồi chạy lại luồng đặt phòng — đơn phải về trạng thái `confirmed` thay vì `failed`
+2. **Map mã hạng phòng KiotViet cho từng phòng** trong *Cơ sở & Phòng*; chưa map thì bảng đặt phòng trống hoàn toàn
+3. Kiểm tra webhook bằng một sự kiện thật từ KiotViet
+4. Xác nhận base URL KiotViet đúng như giả định trong mục 3
+5. Bấm thử luồng chọn ô và đặt phòng trên trình duyệt thật
 
 ---
 
@@ -573,6 +588,8 @@ Việc bỏ qua môi trường PHP là quyết định của chủ dự án. H�
 
 | File | Nội dung |
 |---|---|
+| [`huong-dan-shortcode-booking-grid.md`](huong-dan-shortcode-booking-grid.md) | Setup và sử dụng bảng lịch đặt phòng `[homestay_booking_grid]` |
+| [`booking-grid.md`](booking-grid.md) | Tài liệu kỹ thuật của bảng lịch: filter, hợp đồng dữ liệu |
 | [`rest-api.md`](rest-api.md) | Đặc tả đầy đủ 9 route kèm ví dụ |
 | [`openapi.json`](openapi.json) | Đặc tả OpenAPI, nạp được vào Postman hoặc Swagger |
 | [`db-report.md`](db-report.md) | Sơ đồ 11 bảng và quan hệ |
