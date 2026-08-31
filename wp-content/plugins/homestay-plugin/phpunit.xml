@@ -10,9 +10,10 @@
         <testsuite name="unit">
             <directory>tests/unit</directory>
         </testsuite>
-        <testsuite name="contract">
-            <directory>tests/contract</directory>
-        </testsuite>
+        <!-- Suite "contract" đã bị gỡ: nó trỏ vào thư mục rỗng suốt từ đầu, và vì git
+             không track thư mục rỗng nên trên CI checkout PHPUnit chết ngay ở
+             "Test directory not found" trước khi chạy được test nào. Khi nào có
+             contract test thật thì khai báo lại cùng lúc với file test đầu tiên. -->
     </testsuites>
     <source>
         <include>
