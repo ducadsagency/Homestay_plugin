@@ -94,6 +94,9 @@ final class Hotel_Booking_Site_Catalog {
         $overnight = (int) $slot['isOvernight'] === 1;
         return [
             'id' => (string) $slot['id'],
+            // Trình duyệt cần con số này để biết hai ca có liền kề không. Không gửi thì JS
+            // phải đoán bằng vị trí mảng, và đoán sai ngay khi có ca bị tắt bán.
+            'sortOrder' => (int) $slot['sortOrder'],
             'start' => self::clock((int) $slot['startMinute']),
             'end' => self::clock((int) $slot['endMinute']),
             'duration' => self::duration_text($slot),
@@ -174,6 +177,11 @@ final class Hotel_Booking_Site_Catalog {
                 ),
                 'description' => __('Chọn các khung giờ liền kề trong cùng một ngày để được giảm giá.', 'homestay-plugin'),
                 'conditions' => $conditions,
+                // $conditions chỉ là CHỮ cho người đọc. $tiers là SỐ cho JS tính tiền.
+                // Thiếu nó thì Grid_Schema mặc định percent = 0, khối "Tổng cộng" hiện giá
+                // đầy đủ trong khi banner ngay bên cạnh nói đang giảm giá — và máy chủ vẫn
+                // tính đúng giá đã giảm, nên số khách nhìn thấy khác số thật sự bị tính.
+                'tiers' => $tiers,
                 'status' => 'active',
                 'appliesTo' => ['rooms' => [(string) $room['id']], 'minSlots' => 2],
             ];

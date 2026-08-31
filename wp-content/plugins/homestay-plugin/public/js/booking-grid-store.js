@@ -149,9 +149,16 @@ window.HotelBookingGrid = window.HotelBookingGrid || {};
                 rooms[room.id] = room;
                 (room.slots || []).forEach(function (slot, position) {
                     slots[room.id + '|' + slot.id] = slot;
-                    // Thứ tự trong mảng CHÍNH LÀ sortOrder của DB. Hai ca liền kề không
-                    // bao giờ sát giờ nhau (mọi phòng chừa giờ dọn), nên so giờ sẽ sai.
-                    slotOrder[room.id + '|' + slot.id] = position;
+                    /* "Liền kề" là liền kề theo sortOrder của DB, không phải theo giờ đồng
+                     * hồ: mọi phòng đều chừa giờ dọn nên hai ca liền kề không bao giờ sát
+                     * giờ nhau.
+                     *
+                     * KHÔNG được suy sortOrder từ vị trí trong mảng. Máy chủ lọc bỏ ca đã
+                     * tắt bán trước khi gửi, nên mảng co lại còn sortOrder thật thì giữ
+                     * nguyên khoảng trống. Tắt một ca ở giữa mà vẫn dùng vị trí thì JS coi
+                     * hai ca hai bên là liền kề, cho khách chọn, rồi máy chủ từ chối bằng
+                     * HTTP 400 sau khi khách đã điền xong thông tin. */
+                    slotOrder[room.id + '|' + slot.id] = Number(slot.sortOrder) || (position + 1);
                 });
             });
 
@@ -355,7 +362,14 @@ window.HotelBookingGrid = window.HotelBookingGrid || {};
                 var base = matched.reduce(function (sum, line) {
                     return sum + line.price;
                 }, 0);
-                var amount = (base * (Number(promotion.percent) || 0)) / 100 + (Number(promotion.amount) || 0);
+                /* Ưu đãi combo giảm theo SỐ CA liền kề, nên phần trăm phải tra theo số ca
+                 * đang chọn chứ không phải một con số duy nhất. Máy chủ gửi bảng đặc (đủ
+                 * mọi số ca) nên tra thẳng là đủ; percent phẳng vẫn được giữ làm đường lùi
+                 * cho các nguồn khuyến mãi khác không dùng bậc. */
+                var tiers = promotion.tiers || {};
+                var tiered = tiers[matched.length];
+                var percent = tiered === undefined ? (Number(promotion.percent) || 0) : (Number(tiered) || 0);
+                var amount = (base * percent) / 100 + (Number(promotion.amount) || 0);
                 bonusMinutes += (Number(promotion.bonusMinutes) || 0) * matched.length;
                 if (amount > 0) {
                     discounts.push({

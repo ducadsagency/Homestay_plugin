@@ -205,16 +205,33 @@ final class Hotel_Booking_Grid_Schema {
         return $out;
     }
 
-    /** @return array<int,array<string,mixed>> */
+    /**
+     * Chuẩn hoá danh sách khung giờ của một phòng.
+     *
+     * sortOrder BẮT BUỘC phải có mặt trong payload gửi trình duyệt. JS định nghĩa "liền kề"
+     * bằng đúng số này; trước đây nó suy ra từ vị trí trong mảng, và vị trí mảng chỉ trùng
+     * sortOrder khi không ca nào bị lọc bỏ. Repository của trang khách lọc `active = 1`, nên
+     * quản trị viên chỉ cần tắt một ca ở giữa là mảng co lại còn sortOrder thật thì không —
+     * JS cho chọn hai ca mà máy chủ luôn từ chối. Xem Site_Booking_Service::assert_adjacent().
+     *
+     * Nguồn nào không cấp sortOrder (ví dụ dữ liệu xem thử) thì đánh số theo thứ tự xuất
+     * hiện, giữ nguyên hành vi cũ cho nguồn đó.
+     *
+     * @return array<int,array<string,mixed>>
+     */
     private static function slots(mixed $raw): array {
         $out = [];
+        $position = 0;
         foreach (self::rows($raw) as $row) {
             $id = self::id($row['id'] ?? '');
             if ($id === '') {
                 continue;
             }
+            $position++;
+            $order = (int) ($row['sortOrder'] ?? 0);
             $out[] = [
                 'id' => $id,
+                'sortOrder' => $order > 0 ? $order : $position,
                 'label' => self::text($row['label'] ?? '', 60),
                 'start' => self::text($row['start'] ?? '', 20),
                 'end' => self::text($row['end'] ?? '', 20),
@@ -296,6 +313,7 @@ final class Hotel_Booking_Grid_Schema {
                 'description' => self::text($row['description'] ?? '', 400),
                 'conditions' => self::lines($row['conditions'] ?? []),
                 'percent' => max(0.0, min(100.0, (float) ($row['percent'] ?? 0))),
+                'tiers' => self::tiers($row['tiers'] ?? []),
                 'amount' => self::amount($row['amount'] ?? null) ?? 0.0,
                 'bonusMinutes' => max(0, (int) ($row['bonusMinutes'] ?? 0)),
                 'startsAt' => self::text($row['startsAt'] ?? '', 40),
@@ -398,6 +416,28 @@ final class Hotel_Booking_Grid_Schema {
             if ($text !== '') {
                 $out[] = $text;
             }
+        }
+        return $out;
+    }
+
+    /**
+     * Bảng phần trăm giảm theo số ca liền kề: {"2": 25.0, "3": 30.0}.
+     *
+     * Khoá là số ca (>= 2), giá trị là phần trăm 0..100. Nguồn dựng bảng này bằng chính
+     * Combo_Pricer nên bảng ĐẶC — có đủ mọi số ca từ 2 tới hết số ca của phòng, kể cả khi
+     * quy tắc thưa. Nhờ vậy trình duyệt chỉ cần tra thẳng theo số ca đang chọn, không phải
+     * tự cài lại luật "lấy bậc lớn nhất không vượt quá".
+     *
+     * @return array<int,float>
+     */
+    private static function tiers(mixed $raw): array {
+        $out = [];
+        foreach (is_array($raw) ? $raw : [] as $count => $percent) {
+            $count = (int) $count;
+            if ($count < 2 || !is_numeric($percent)) {
+                continue;
+            }
+            $out[$count] = max(0.0, min(100.0, (float) $percent));
         }
         return $out;
     }

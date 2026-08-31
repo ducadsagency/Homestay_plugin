@@ -198,7 +198,7 @@ hiển thị ở khối khuyến mãi để khách biết, nhưng không giảm 
 'summary' => [
     'fees' => [['id' => 'vat', 'label' => 'VAT', 'percent' => 8]],  // hoặc 'amount'
     'ctaLabel' => 'Đặt phòng',
-    'ctaUrl' => 'https://.../thanh-toan',   // có thì bấm nút sẽ chuyển trang
+    'ctaUrl' => 'https://.../thanh-toan',   // KHÔNG còn tác dụng, xem ghi chú dưới
     'note' => 'Giá tạm tính...',
     'minSlots' => 1,                        // chưa đủ thì nút đặt phòng bị khoá
 ],
@@ -215,23 +215,34 @@ hiển thị ở khối khuyến mãi để khách biết, nhưng không giảm 
 Thứ tự tính: `tạm tính → trừ giảm giá → cộng phụ phí → tổng cộng`. Giảm giá không bao giờ
 vượt quá tạm tính.
 
-Con số ở đây là **tạm tính để khách xem trước**. Giá chốt vẫn phải lấy từ `POST /quote`,
-đúng nguyên tắc "chỉ khi server xác minh rule" của plugin.
+Con số ở đây là **tạm tính để khách xem trước**, không bao giờ là giá chốt. Máy chủ luôn
+tính lại toàn bộ từ dữ liệu trong database khi nhận đơn (`POST /site-bookings`) và chỉ con
+số đó mới được ghi vào đơn và gửi sang KiotViet — client gửi lên giá nào cũng bị bỏ qua.
+
+`ctaUrl` **đã hết tác dụng**. Trước đây bấm nút đặt phòng sẽ chuyển sang trang đó; giờ bảng
+lịch tự mở panel nhập thông tin khách và tự gửi đơn. Trường này vẫn được nhận và khử trùng
+để không vỡ cấu hình cũ, nhưng không còn nơi nào đọc tới.
 
 ## Nối vào luồng đặt phòng
 
-Bảng lịch cố ý không tự tạo booking. Bấm nút đặt phòng sẽ phát một sự kiện DOM:
+Bảng lịch **tự tạo được booking**: bấm nút đặt phòng sẽ mở panel nhập thông tin khách ngay
+tại chỗ rồi gửi `POST /site-bookings`. (Trước đây nó không tự đặt được mà chỉ phát sự kiện
+rồi chuyển trang theo `ctaUrl`.)
+
+Sự kiện DOM vẫn được phát trước tiên và vẫn `cancelable`, nên theme nào muốn tự làm luồng
+riêng thì chặn lại như cũ:
 
 ```js
 document.addEventListener('hotel-booking-grid:book', function (event) {
     event.detail.branchId;   // chi nhánh đang mở
     event.detail.selection;  // [{ key, roomId, slotId, date, price }]
     event.detail.totals;     // { currency, subtotal, discount, fees, total }
-    event.preventDefault();  // chặn chuyển trang theo summary.ctaUrl
+    event.preventDefault();  // chặn panel khách mặc định, tự làm luồng riêng
 });
 ```
 
 Nhờ vậy đổi luồng thanh toán (trang riêng, popup, giỏ hàng của theme) không phải sửa bảng.
+Không chặn thì panel mặc định mở ra và bảng tự khép kín luồng đặt phòng.
 
 ## Ràng buộc chọn ô
 
