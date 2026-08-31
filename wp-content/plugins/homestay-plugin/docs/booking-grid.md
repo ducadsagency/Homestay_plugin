@@ -24,18 +24,33 @@ không phải sửa một dòng giao diện.
 | `preview` | tắt | `1` để xem thử bố cục bằng dữ liệu sinh tự động |
 | `preview_rooms` / `preview_slots` / `preview_seed` | `4` / `3` / `1` | tham số của dữ liệu xem thử |
 
-Chưa nối nguồn dữ liệu thì bảng hiện trạng thái trống — cố ý không bịa dữ liệu, cùng
-nguyên tắc với `Hotel_Booking_Promotion_Engine`. Muốn nhìn thấy bố cục thì dùng
-`preview="1"`; đó là dữ liệu sinh bằng thuật toán, không phải dữ liệu thật.
+Nguồn dữ liệu mặc định là `Hotel_Booking_Site_Catalog`: nó đọc nhóm bảng `hotel_site_*`
+và đổ vào bốn filter bên dưới. Cơ sở, phòng, khung giờ và giá được quản lý ở
+**Homestay → Cơ sở & Phòng**.
+
+Một phòng chỉ lên bảng khi có **đủ hai điều kiện**: đã điền mã hạng phòng KiotViet, và
+còn ít nhất một khung giờ đang bật. Thiếu một trong hai thì phòng biến mất khỏi bảng mà
+không báo gì — đây là chỗ hay gây bối rối nhất khi mới nhập liệu, xem
+`Hotel_Booking_Site_Catalog::rooms_of()`.
+
+Chưa nhập danh mục thì bảng hiện trạng thái trống — cố ý không bịa dữ liệu, cùng nguyên
+tắc với `Hotel_Booking_Promotion_Engine`.
+
+Muốn xem bố cục bằng dữ liệu sinh tự động thì dùng `preview="1"`; đó là dữ liệu thuật
+toán, không phải dữ liệu thật, và nó chèn lên nguồn mặc định. Cơ chế: nguồn xem thử chạy
+ở filter priority 5, `Site_Catalog` chạy ở 10 và tự nhường khi thấy đã có dữ liệu.
 
 ## Kiến trúc
 
 ```
-Hotel_Booking_Grid_Shortcode      public/    render vỏ + nhúng payload lần đầu + nạp CSS/JS
-Hotel_Booking_Grid_Provider       domain/    dựng khung, mở filter cho backend đổ dữ liệu
-Hotel_Booking_Grid_Schema         dto/       chuẩn hoá + sanitize view-model
-Hotel_Booking_Grid_Controller     rest/      GET /grid cho các lần đổi chi nhánh/khoảng ngày
-Hotel_Booking_Grid_Preview_Source domain/    dữ liệu xem thử, chỉ chạy khi preview="1"
+Hotel_Booking_Grid_Shortcode       public/    render vỏ + nhúng payload lần đầu + nạp CSS/JS
+Hotel_Booking_Grid_Provider        domain/    dựng khung, mở filter cho backend đổ dữ liệu
+Hotel_Booking_Grid_Schema          dto/       chuẩn hoá + sanitize view-model
+Hotel_Booking_Grid_Controller      rest/      GET /grid cho các lần đổi chi nhánh/khoảng ngày
+Hotel_Booking_Grid_Preview_Source  domain/    dữ liệu xem thử, chỉ chạy khi preview="1"
+Hotel_Booking_Site_Catalog         domain/    nguồn mặc định, đọc nhóm bảng hotel_site_*
+Hotel_Booking_Combo_Pricer         domain/    tính giá theo dải khung giờ liền kề
+Hotel_Booking_Site_Booking_Service domain/    ghi database trước, đẩy KiotViet sau
 ```
 
 Phía trình duyệt:
@@ -45,6 +60,7 @@ Phía trình duyệt:
 | `public/js/booking-grid-store.js` | state + tính tiền, không đụng DOM |
 | `public/js/booking-grid-components.js` | BranchTabs, BookingLegend, BookingGrid (RoomGroup, TimeSlot, BookingCell), BookingSummary, PromotionBanner |
 | `public/js/booking-grid.js` | lắp ráp, gọi REST, phát sự kiện |
+| `public/js/booking-grid-guest.js` | panel thông tin khách và gửi đơn |
 | `public/css/booking-grid.css` | style theo trạng thái, không style riêng cho từng ô |
 
 Payload lần đầu nhúng thẳng vào HTML nên bảng hiện ngay, không chờ thêm một vòng request.
@@ -216,6 +232,25 @@ document.addEventListener('hotel-booking-grid:book', function (event) {
 ```
 
 Nhờ vậy đổi luồng thanh toán (trang riêng, popup, giỏ hàng của theme) không phải sửa bảng.
+
+## Ràng buộc chọn ô
+
+Một lượt đặt là **một phòng, một ngày, các khung giờ liền kề**. Đặt hai phòng thì làm
+hai lượt.
+
+"Liền kề" là **thứ tự** khung giờ liên tiếp trong danh sách của phòng (`sortOrder`),
+không phải giờ đồng hồ sát nhau — xem `Site_Booking_Service::book()` và
+`Combo_Pricer::runs()`. Phân biệt này quan trọng vì danh mục mẫu chừa ít nhất một tiếng
+dọn phòng giữa hai ca, nên hai ca liền kề gần như không bao giờ sát giờ nhau. Lưu ý:
+khoảng dọn phòng đó là cách dữ liệu mẫu được nhập, **không phải ràng buộc được kiểm** —
+màn quản trị không chặn hai ca sát giờ hay chồng giờ.
+
+- Bấm ô ở phòng khác hoặc ngày khác thì lựa chọn cũ bị xoá và bắt đầu lại từ ô đó.
+- Bỏ chọn chỉ được ở hai đầu dải; bỏ ô giữa sẽ làm đứt dải nên bị từ chối.
+
+Ràng buộc này bảo đảm mỗi đơn ánh xạ đúng một đơn KiotViet. Cho phép chọn các ca rời rạc
+rồi gộp thành một đơn trải dài qua khoảng trống sẽ khiến KiotViet khoá cả ca ở giữa trong
+khi bảng vẫn hiện ca đó còn trống.
 
 ## Cuộn, sticky, responsive
 

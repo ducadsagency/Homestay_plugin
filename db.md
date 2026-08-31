@@ -858,6 +858,21 @@ CHƯA ĐỦ DỮ LIỆU TỪ TÀI LIỆU
 
 và hỏi tôi cung cấp phần tài liệu tương ứng.
 
+**Ngoại lệ đã được duyệt (2026-08-27):** nhóm bảng `hotel_site_*` không thuộc phạm vi
+điều cấm trên. Điều cấm nhắm vào việc bịa bảng cho các thực thể KiotViet mà tài liệu
+không công bố. Nhóm `hotel_site_*` là dữ liệu **của website** — danh mục do chủ nhà tự
+nhập và đơn đặt phát sinh trên web — và website mới là nguồn sự thật của chúng. KiotViet
+chỉ nhận đơn, không cung cấp dữ liệu này.
+
+Sáu bảng: `hotel_site_branches`, `hotel_site_rooms`, `hotel_site_slots`,
+`hotel_site_combo_rules`, `hotel_site_bookings`, `hotel_site_booking_slots`.
+
+Thiết kế đầy đủ:
+`wp-content/plugins/homestay-plugin/docs/superpowers/specs/2026-08-27-database-nguon-su-that-design.md`.
+
+Ngoại lệ này **không** nới điều cấm cho nhóm bảng gương KiotViet (tiền tố `hotel_`
+không có `site_`): các bảng đó vẫn phải bám tài liệu, xem mục 22.
+
 ---
 
 # 22. Không tự thêm WordPress fields vào schema KiotViet
