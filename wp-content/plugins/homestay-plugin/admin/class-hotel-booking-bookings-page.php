@@ -11,6 +11,7 @@ defined('ABSPATH') || exit;
 
 final class Hotel_Booking_Bookings_Page {
     public const ACTION_RESYNC = 'hotel_booking_resync_order';
+    public const ACTION_SITE_RECONCILE = 'hotel_booking_site_reconcile';
     private const PER_PAGE = 20;
 
     /**
@@ -28,6 +29,7 @@ final class Hotel_Booking_Bookings_Page {
 
     public function register(): void {
         add_action('admin_post_' . self::ACTION_RESYNC, [$this, 'handle_resync']);
+        add_action('admin_post_' . self::ACTION_SITE_RECONCILE, [$this, 'handle_site_reconcile']);
     }
 
     public function render(): void {
@@ -64,6 +66,31 @@ final class Hotel_Booking_Bookings_Page {
         wp_safe_redirect(Hotel_Booking_Admin::url(Hotel_Booking_Admin::PAGE, [
             'booking' => $uuid,
             'hb_resynced' => $ok ? '1' : '0',
+        ]));
+        exit;
+    }
+
+    /**
+     * Đối soát ngay một đơn website `unknown` theo yêu cầu của người vận hành.
+     *
+     * Chạy đồng bộ ngay (không xếp hàng) cùng lý do với handle_resync(): người bấm nút
+     * đang cần biết kết quả. force=true vì đây là người thật quyết định — trần số lần dò
+     * MAX_ATTEMPTS chỉ dành cho máy, không phải để chặn người vận hành.
+     */
+    public function handle_site_reconcile(): void {
+        if (!current_user_can(Hotel_Booking_Admin::CAPABILITY)) {
+            wp_die(esc_html__('Bạn không có quyền thực hiện thao tác này.', 'homestay-plugin'), 403);
+        }
+        check_admin_referer(self::ACTION_SITE_RECONCILE);
+
+        $uuid = isset($_POST['uuid']) ? sanitize_text_field((string) $_POST['uuid']) : '';
+        if (!self::is_uuid($uuid)) {
+            wp_die(esc_html__('Mã đơn không hợp lệ.', 'homestay-plugin'), 400);
+        }
+        $concluded = Hotel_Booking_Site_Booking_Reconciler::create()->reconcile($uuid, true);
+
+        wp_safe_redirect(Hotel_Booking_Admin::url(Hotel_Booking_Admin::PAGE, [
+            'hb_site_reconciled' => $concluded ? '1' : '0',
         ]));
         exit;
     }
@@ -122,6 +149,7 @@ final class Hotel_Booking_Bookings_Page {
         ]);
         $context['siteLimit'] = self::SITE_LIMIT;
         $context['bookingsUrl'] = Hotel_Booking_Admin::url(Hotel_Booking_Admin::PAGE);
+        $context['siteReconcileAction'] = self::ACTION_SITE_RECONCILE;
 
         require HOTEL_BOOKING_DIR . 'admin/views/bookings-list.php';
     }

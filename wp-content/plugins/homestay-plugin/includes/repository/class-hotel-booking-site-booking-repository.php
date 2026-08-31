@@ -220,4 +220,43 @@ final class Hotel_Booking_Site_Booking_Repository extends Hotel_Booking_Reposito
         $rows = $this->db->get_results($sql, ARRAY_A);
         return is_array($rows) ? $rows : [];
     }
+
+    /**
+     * Ghi nhận một lần dò lại KiotViet chưa đi tới kết luận.
+     *
+     * Cũng đẩy updatedAt lên: unknown_to_reconcile() lọc theo updatedAt, nên mỗi lần bump
+     * tự động đẩy đơn ra khỏi lượt quét kế tiếp — nhịp thử lại chính là chu kỳ quét, không
+     * cần bộ đếm thời gian riêng.
+     */
+    public function bump_reconcile_attempts(string $uuid): void {
+        $table = $this->table('hotel_site_bookings');
+        $this->db->query($this->db->prepare(
+            "UPDATE `{$table}` SET reconcileAttempts = reconcileAttempts + 1, updatedAt = %s WHERE uuid = %s",
+            Hotel_Booking_DateTime::utc_now(),
+            $uuid
+        ));
+    }
+
+    /**
+     * Các đơn `unknown` tới lượt dò lại: đủ già (không đụng đơn mà push() có khi còn đang
+     * chạy dở) và chưa vượt trần số lần dò. Đơn vượt trần KHÔNG bị đổi trạng thái — nó vẫn
+     * là unknown, hiện trong bộ lọc "Chờ đối soát" của trang quản trị, chỉ là máy thôi
+     * tự dò và chờ người bấm nút Đối soát.
+     *
+     * @return array<int,array<string,mixed>>
+     */
+    public function unknown_to_reconcile(int $olderThanSeconds, int $maxAttempts, int $limit): array {
+        $table = $this->table('hotel_site_bookings');
+        $cutoff = gmdate('Y-m-d H:i:s', time() - max(0, $olderThanSeconds));
+        $rows = $this->db->get_results($this->db->prepare(
+            "SELECT * FROM `{$table}`
+             WHERE status = %s AND reconcileAttempts < %d AND updatedAt <= %s
+             ORDER BY updatedAt ASC LIMIT %d",
+            self::STATUS_UNKNOWN,
+            max(1, $maxAttempts),
+            $cutoff,
+            max(1, min(50, $limit))
+        ), ARRAY_A);
+        return is_array($rows) ? $rows : [];
+    }
 }

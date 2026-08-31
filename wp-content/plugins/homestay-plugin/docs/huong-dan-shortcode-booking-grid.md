@@ -262,5 +262,10 @@ liệu — máy chủ luôn từ chối ô đã kín khi đặt thật — nhưn
   đơn rồi không đẩy được sang KiotViet.
 - Một lượt đặt gộp **nhiều ca liền kề thành một đơn KiotViet duy nhất**. Khách muốn hai
   phòng hoặc hai ngày thì làm hai lượt.
+- **Đơn "Chờ đối soát" tự xử lý phần lớn trường hợp.** Khi mạng sang KiotViet trục trặc
+  giữa chừng, đơn treo ở trạng thái này và ô vẫn được giữ (cố ý — tránh bán trùng). Cứ 5
+  phút plugin tự dò lại KiotViet: tìm thấy đơn thì chốt, chắc chắn chưa tạo thì trả ô.
+  Trường hợp máy không dám kết luận sẽ nằm lại bảng *Đơn đặt từ website* — bấm **Đối soát
+  ngay** hoặc đối chiếu tay tại KiotViet. Đừng xoá đơn `unknown` trong database.
 - Trên **điện thoại**, ô giữ kích thước và bảng cuộn ngang — không co giãn cho vừa màn
   hình. Đây là thiết kế, không phải lỗi responsive.

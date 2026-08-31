@@ -14,6 +14,8 @@ final class Hotel_Booking_Deactivator {
             Hotel_Booking_Scheduler::HOOK_SYNC_ORDER,
             Hotel_Booking_Scheduler::HOOK_PROCESS_WEBHOOK,
             Hotel_Booking_Scheduler::HOOK_RECONCILE_INTENT,
+            Hotel_Booking_Scheduler::HOOK_RECONCILE_SITE,
+            Hotel_Booking_Scheduler::HOOK_SWEEP_SITE,
         ] as $hook) {
             wp_clear_scheduled_hook($hook);
             if (function_exists('as_unschedule_all_actions')) {

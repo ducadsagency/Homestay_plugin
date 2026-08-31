@@ -9,7 +9,7 @@
  * trong khi web vẫn hiện trống:
  *   1. Trùng ô                  -> 409, chưa gọi mạng lần nào nên dọn sạch được
  *   2. KiotViet từ chối rõ ràng -> failed, XOÁ ô để trả về cho khách khác
- *   3. Timeout / 5xx            -> unknown, GIỮ ô, chờ đối soát
+ *   3. Timeout / 5xx            -> unknown, GIỮ ô, Site_Booking_Reconciler dò lại
  */
 defined('ABSPATH') || exit;
 
@@ -363,11 +363,16 @@ final class Hotel_Booking_Site_Booking_Service {
     }
 
     /**
-     * Không biết đơn có được tạo hay không: GIỮ ô lại.
+     * Không biết đơn có được tạo hay không: GIỮ ô lại và HẸN DÒ LẠI.
      *
      * Xoá ô ở đây mà thực ra KiotViet đã nhận đơn thì phòng bị khoá bên đó còn web vẫn
      * hiện trống, và khách sau đặt vào sẽ bị từ chối mà không ai truy được nguyên nhân.
      * Thà giữ chỗ thừa vài phút còn hơn bán trùng.
+     *
+     * "Vài phút" chỉ đúng nhờ dòng enqueue_site_reconcile() bên dưới cộng cron quét của
+     * Scheduler: Site_Booking_Reconciler sẽ dò lại KiotViet để hoặc chốt CONFIRMED, hoặc
+     * trả ô (failed), hoặc đẩy sang xử lý tay. Thiếu nó thì ô bị giữ VĨNH VIỄN — chính là
+     * lỗi đã tồn tại trước khi có reconciler.
      *
      * @param array<string,mixed> $priced
      * @return array<string,mixed>
@@ -378,6 +383,7 @@ final class Hotel_Booking_Site_Booking_Service {
             Hotel_Booking_Site_Booking_Repository::STATUS_UNKNOWN,
             ['syncError' => $reason]
         );
+        Hotel_Booking_Scheduler::enqueue_site_reconcile($uuid);
         Hotel_Booking_Logger::error('Đơn website chưa xác định kết quả tại KiotViet: ' . $reason);
 
         return [

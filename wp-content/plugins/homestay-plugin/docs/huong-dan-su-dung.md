@@ -569,6 +569,7 @@ Chạy trên WP 6.7.2 + PHP 8.2.33 + MariaDB 11.4.4, `WP_DEBUG` bật.
 |---|---|
 | Gọi API KiotViet thật | Chưa — cần PublicApiKey thật |
 | Webhook từ KiotViet | Chưa |
+| Đối soát tự động đơn `unknown` với KiotViet thật | Chưa — logic có unit test, nhưng chưa từng chạy với API thật |
 | Thao tác JavaScript trên trình duyệt (chọn ô, panel khách) | Chưa |
 | Chạy cùng plugin dashboardd | Chưa |
 
@@ -579,8 +580,14 @@ Chạy trên WP 6.7.2 + PHP 8.2.33 + MariaDB 11.4.4, `WP_DEBUG` bật.
 1. Điền PublicApiKey thật rồi chạy lại luồng đặt phòng — đơn phải về trạng thái `confirmed` thay vì `failed`
 2. **Map mã hạng phòng KiotViet cho từng phòng** trong *Cơ sở & Phòng*; chưa map thì bảng đặt phòng trống hoàn toàn
 3. Kiểm tra webhook bằng một sự kiện thật từ KiotViet
-4. Xác nhận base URL KiotViet đúng như giả định trong mục 3
-5. Bấm thử luồng chọn ô và đặt phòng trên trình duyệt thật
+4. **Xác nhận base URL và timezone KiotViet** đúng như giả định trong mục 3. Từ bản 1.3.0
+   đây không còn là việc "cho chắc": bộ đối soát tự động dựa vào cửa sổ thời gian của
+   `order/list` để kết luận "đơn chưa được tạo" rồi **trả ô cho khách khác** — timezone
+   sai là trả ô oan, tức rủi ro bán trùng
+5. Giả lập một lần timeout (ngắt mạng khi đang đặt) và xem đơn `unknown` được đối soát:
+   cron 5 phút phải tự chốt `confirmed`/trả ô, nút **Đối soát ngay** trong *Đặt phòng*
+   phải chạy được bằng tay
+6. Bấm thử luồng chọn ô và đặt phòng trên trình duyệt thật
 
 ---
 

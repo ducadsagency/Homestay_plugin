@@ -141,6 +141,16 @@ $currentStatus = $filters['status'];
 
     <?php /* Đơn đặt từ website — đọc từ hotel_site_bookings, không phải bảng gương KiotViet. */ ?>
     <h2><?php esc_html_e('Đơn đặt từ website', 'homestay-plugin'); ?></h2>
+
+    <?php if (isset($_GET['hb_site_reconciled'])) : ?>
+        <div class="notice notice-<?php echo $_GET['hb_site_reconciled'] === '1' ? 'success' : 'warning'; ?> is-dismissible">
+            <p>
+                <?php echo $_GET['hb_site_reconciled'] === '1'
+                    ? esc_html__('Đối soát xong: đơn đã được kết luận (xem trạng thái mới ở bảng dưới).', 'homestay-plugin')
+                    : esc_html__('Chưa kết luận được — KiotViet không trả lời hoặc chưa đủ bằng chứng. Chỗ vẫn được giữ, thử lại sau hoặc đối chiếu tay tại KiotViet.', 'homestay-plugin'); ?>
+            </p>
+        </div>
+    <?php endif; ?>
     <p class="description">
         <?php esc_html_e('Đơn "Chờ đối soát" là đơn đã giữ chỗ nhưng chưa rõ KiotViet có nhận hay không — giữ nguyên chỗ cho tới khi xác minh xong, đừng xoá thủ công.', 'homestay-plugin'); ?>
     </p>
@@ -165,11 +175,12 @@ $currentStatus = $filters['status'];
                 <th><?php esc_html_e('Tổng tiền', 'homestay-plugin'); ?></th>
                 <th><?php esc_html_e('Trạng thái', 'homestay-plugin'); ?></th>
                 <th><?php esc_html_e('Lỗi đồng bộ', 'homestay-plugin'); ?></th>
+                <th><?php esc_html_e('Thao tác', 'homestay-plugin'); ?></th>
             </tr>
         </thead>
         <tbody>
             <?php if ($context['siteBookings'] === []) : ?>
-                <tr><td colspan="6"><?php esc_html_e('Chưa có đơn nào.', 'homestay-plugin'); ?></td></tr>
+                <tr><td colspan="7"><?php esc_html_e('Chưa có đơn nào.', 'homestay-plugin'); ?></td></tr>
             <?php endif; ?>
             <?php foreach ($context['siteBookings'] as $booking) : ?>
                 <tr>
@@ -184,6 +195,18 @@ $currentStatus = $filters['status'];
                     <td>
                         <?php if ((string) $booking['syncError'] !== '') : ?>
                             <span class="hotel-booking-warning"><?php echo esc_html((string) $booking['syncError']); ?></span>
+                        <?php endif; ?>
+                    </td>
+                    <td>
+                        <?php if ((string) $booking['status'] === Hotel_Booking_Site_Booking_Repository::STATUS_UNKNOWN) : ?>
+                            <form method="post" action="<?php echo esc_url(admin_url('admin-post.php')); ?>">
+                                <input type="hidden" name="action" value="<?php echo esc_attr($context['siteReconcileAction']); ?>">
+                                <input type="hidden" name="uuid" value="<?php echo esc_attr((string) $booking['uuid']); ?>">
+                                <?php wp_nonce_field($context['siteReconcileAction']); ?>
+                                <button type="submit" class="button button-small">
+                                    <?php esc_html_e('Đối soát ngay', 'homestay-plugin'); ?>
+                                </button>
+                            </form>
                         <?php endif; ?>
                     </td>
                 </tr>
