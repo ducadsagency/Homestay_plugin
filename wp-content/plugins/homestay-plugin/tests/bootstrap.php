@@ -71,7 +71,7 @@ function apply_filters(string $hook, mixed $value, mixed ...$args): mixed {
 }
 
 function trailingslashit(string $value): string {
-    return rtrim($value, '/\') . '/';
+    return rtrim($value, '/\\') . '/';
 }
 
 function absint(mixed $value): int {
