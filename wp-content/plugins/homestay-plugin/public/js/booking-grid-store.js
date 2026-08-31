@@ -363,9 +363,12 @@ window.HotelBookingGrid = window.HotelBookingGrid || {};
                     return sum + line.price;
                 }, 0);
                 /* Ưu đãi combo giảm theo SỐ CA liền kề, nên phần trăm phải tra theo số ca
-                 * đang chọn chứ không phải một con số duy nhất. Máy chủ gửi bảng đặc (đủ
-                 * mọi số ca) nên tra thẳng là đủ; percent phẳng vẫn được giữ làm đường lùi
-                 * cho các nguồn khuyến mãi khác không dùng bậc. */
+                 * đang chọn chứ không phải một con số duy nhất.
+                 *
+                 * Thiếu khoá thì rơi về percent phẳng, và đó là hành vi đúng: máy chủ bỏ
+                 * khoá đúng ở những số ca ra 0%, nên "không tìm thấy bậc" nghĩa là "số ca
+                 * này không được giảm" — hai bên vẫn ra cùng một con số. Đường lùi này
+                 * cũng phục vụ các nguồn khuyến mãi khác không dùng bậc. */
                 var tiers = promotion.tiers || {};
                 var tiered = tiers[matched.length];
                 var percent = tiered === undefined ? (Number(promotion.percent) || 0) : (Number(tiered) || 0);

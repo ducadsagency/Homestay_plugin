@@ -423,10 +423,17 @@ final class Hotel_Booking_Grid_Schema {
     /**
      * Bảng phần trăm giảm theo số ca liền kề: {"2": 25.0, "3": 30.0}.
      *
-     * Khoá là số ca (>= 2), giá trị là phần trăm 0..100. Nguồn dựng bảng này bằng chính
-     * Combo_Pricer nên bảng ĐẶC — có đủ mọi số ca từ 2 tới hết số ca của phòng, kể cả khi
-     * quy tắc thưa. Nhờ vậy trình duyệt chỉ cần tra thẳng theo số ca đang chọn, không phải
-     * tự cài lại luật "lấy bậc lớn nhất không vượt quá".
+     * Khoá là số ca (>= 2), giá trị là phần trăm 0..100.
+     *
+     * Trình duyệt chỉ cần tra thẳng theo số ca đang chọn, KHÔNG phải cài lại luật "lấy bậc
+     * lớn nhất không vượt quá": nguồn đã chạy sẵn luật đó qua chính Combo_Pricer cho từng
+     * số ca rồi mới dựng bảng.
+     *
+     * Bảng có thể THIẾU khoá: tiers_for() bỏ qua những số ca ra 0%. Thiếu khoá là ĐÚNG chứ
+     * không phải lỗ hổng — trình duyệt rơi về percent phẳng (0) và máy chủ cũng tính 0% cho
+     * đúng số ca đó, hai bên vẫn khớp. Với dữ liệu mẫu thì bảng đặc từ số ca 2 trở lên, vì
+     * DEFAULT_COMBO có sẵn bậc 2 áp cho mọi phòng — nhưng đó là tính chất của DỮ LIỆU, mã
+     * không bảo đảm điều đó. Đừng viết thêm bất cứ thứ gì dựa trên giả định bảng luôn đặc.
      *
      * @return array<int,float>
      */
