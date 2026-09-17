@@ -11,10 +11,15 @@ defined('ABSPATH') || exit;
 final class Hotel_Booking_Quote_Service {
     private const QUOTE_TTL = 300;
 
+    private readonly Hotel_Booking_Calendar_Schedule $schedule;
+
     public function __construct(
         private readonly Hotel_Booking_Catalog_Source $catalog,
-        private readonly Hotel_Booking_Promotion_Engine $promotions
-    ) {}
+        private readonly Hotel_Booking_Promotion_Engine $promotions,
+        ?Hotel_Booking_Calendar_Schedule $schedule = null
+    ) {
+        $this->schedule = $schedule ?? new Hotel_Booking_Calendar_Schedule();
+    }
 
     public static function create(): self {
         return new self(Hotel_Booking_Catalog_Gateway::create(), new Hotel_Booking_Promotion_Engine());
@@ -35,7 +40,7 @@ final class Hotel_Booking_Quote_Service {
         $roomSubtotal = Hotel_Booking_Money::zero();
         $lines = [];
         $verified = [];
-        $promotionInput = [];
+        $verifiedRoomNames = [];
 
         foreach ($cart->room_classes() as $selection) {
             $id = $selection['id'];
@@ -87,7 +92,7 @@ final class Hotel_Booking_Quote_Service {
                 'note' => $selection['note'],
                 'version' => $version,
             ];
-            $promotionInput[] = ['id' => $id, 'quantity' => $quantity, 'lineTotal' => $lineTotal];
+            $verifiedRoomNames[$id] = (string) ($room['name'] ?? '');
         }
 
         [$addonSubtotal, $addonLines, $addonDisplayLines, $addonConflicts] = $this->quote_addons($request->addons(), $branchId);
@@ -97,18 +102,116 @@ final class Hotel_Booking_Quote_Service {
             throw Hotel_Booking_Conflict_Exception::from($conflicts);
         }
 
-        $promotion = $this->promotions->apply($promotionInput);
+        $promotionDiscount = Hotel_Booking_Money::zero();
+        $promotionDto = null;
+        $appliedPromotions = [];
+        $slotCount = $this->validated_slot_count($request, $verifiedRoomNames);
+        if ($slotCount !== null) {
+            $rule = $this->promotions->best_match($branchId, $slotCount, $cart->total_quantity());
+            if ($rule !== null) {
+                $reducedSubtotal = Hotel_Booking_Money::zero();
+                foreach ($verified as $index => $room) {
+                    $unitPrice = self::discounted_unit_price(Hotel_Booking_Money::from($room['price']), $rule['percent']);
+                    $lineTotal = $unitPrice->times($room['quantity']);
+                    $reducedSubtotal = $reducedSubtotal->plus($lineTotal);
+
+                    $verified[$index]['price'] = $unitPrice->to_decimal();
+                    $lines[$index]['unitPrice'] = $unitPrice->to_number();
+                    $lines[$index]['lineTotal'] = $lineTotal->to_number();
+                }
+
+                $promotionDiscount = $roomSubtotal->minus($reducedSubtotal);
+                $promotionDto = [
+                    'ruleId' => $rule['id'],
+                    'percent' => $rule['percent'],
+                    'minimumConsecutiveSlots' => $rule['minimumConsecutiveSlots'],
+                    'minimumRooms' => $rule['minimumRooms'],
+                    'discount' => $promotionDiscount->to_number(),
+                ];
+                $appliedPromotions[] = [
+                    'ruleCode' => $rule['id'],
+                    'amount' => $promotionDiscount->to_decimal(),
+                    'meta' => [
+                        'percent' => $rule['percent'],
+                        'minimumConsecutiveSlots' => $rule['minimumConsecutiveSlots'],
+                        'minimumRooms' => $rule['minimumRooms'],
+                        'slotCount' => $slotCount,
+                        'roomQuantity' => $cart->total_quantity(),
+                    ],
+                ];
+            }
+        }
 
         return new Hotel_Booking_Quote_Result(
             $roomSubtotal,
             $addonSubtotal,
-            $promotion['discount'],
+            $promotionDiscount,
             array_merge($lines, $addonDisplayLines),
             $verified,
             $addonLines,
-            $promotion['applied'],
-            self::QUOTE_TTL
+            $appliedPromotions,
+            self::QUOTE_TTL,
+            $promotionDto
         );
+    }
+
+    /**
+     * @param array<int,string> $verifiedRoomNames roomClassId => tên KiotViet vừa xác minh
+     */
+    private function validated_slot_count(Hotel_Booking_Booking_Request $request, array $verifiedRoomNames): ?int {
+        $selection = $request->slot_selection();
+        if ($selection === null) {
+            return null;
+        }
+
+        $cart = $request->cart();
+        $branchName = '';
+        foreach (Hotel_Booking_Catalog_Dto::branches($this->catalog->branches()) as $branch) {
+            if ((int) $branch['id'] === $cart->branchId()) {
+                $branchName = trim((string) $branch['name']);
+                break;
+            }
+        }
+        if ($branchName === '') {
+            throw new InvalidArgumentException('Không xác minh được chi nhánh cho slotSelection.');
+        }
+
+        $shared = null;
+        foreach ($selection as $roomSelection) {
+            $roomClassId = $roomSelection['roomClassId'];
+            $roomName = trim($verifiedRoomNames[$roomClassId] ?? '');
+            if ($roomName === '') {
+                throw new InvalidArgumentException('Không xác minh được hạng phòng cho slotSelection.');
+            }
+            $range = $this->schedule->selected_range($branchName, $roomName, $roomSelection['slots']);
+            if ($range === null) {
+                throw new InvalidArgumentException('Các ô trong slotSelection phải liền kề theo lịch.');
+            }
+            if ($range['checkInTime']->getTimestamp() !== $cart->checkInTime()->getTimestamp()
+                || $range['checkOutTime']->getTimestamp() !== $cart->checkOutTime()->getTimestamp()) {
+                throw new InvalidArgumentException('slotSelection không khớp khoảng thời gian của cart.');
+            }
+            if ($shared !== null
+                && ($range['slotCount'] !== $shared['slotCount']
+                    || $range['checkInTime']->getTimestamp() !== $shared['checkInTime']->getTimestamp()
+                    || $range['checkOutTime']->getTimestamp() !== $shared['checkOutTime']->getTimestamp())) {
+                throw new InvalidArgumentException('Mọi hạng phòng phải dùng cùng dải ô lịch.');
+            }
+            $shared = $range;
+        }
+
+        return $shared['slotCount'] ?? null;
+    }
+
+    /**
+     * Làm tròn đơn giá giảm đúng một lần về số nguyên mà KiotViet nhận, để quote và
+     * `roomClasses[].price` không lệch nhau ở phần thập phân.
+     */
+    private static function discounted_unit_price(Hotel_Booking_Money $unitPrice, int $percent): Hotel_Booking_Money {
+        $remainingPercent = 100 - $percent;
+        $discountedUnits = intdiv(($unitPrice->units() * $remainingPercent) + 50, 100);
+        $precise = Hotel_Booking_Money::from_units($discountedUnits);
+        return Hotel_Booking_Money::from($precise->to_kiotviet_amount());
     }
 
     /**

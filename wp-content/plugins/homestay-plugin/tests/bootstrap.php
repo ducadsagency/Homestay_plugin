@@ -16,10 +16,41 @@ define('DAY_IN_SECONDS', 86400);
 /** Kho option/transient trong bộ nhớ, reset giữa các test bằng hotel_booking_test_reset(). */
 $GLOBALS['hb_test_options'] = [];
 $GLOBALS['hb_test_transients'] = [];
+$GLOBALS['hb_test_roles'] = [];
+$GLOBALS['hb_test_current_user_caps'] = [];
+
+if (!class_exists('WP_Role')) {
+    class WP_Role {
+        /** @var array<string,bool> */
+        protected array $capabilities = [];
+
+        public function add_cap(string $capability, bool $grant = true): void {
+            $this->capabilities[$capability] = $grant;
+        }
+    }
+}
+
+final class Hotel_Booking_Test_Role extends WP_Role {
+    /** @return array<string,bool> */
+    public function caps(): array {
+        return $this->capabilities;
+    }
+}
 
 function hotel_booking_test_reset(): void {
     $GLOBALS['hb_test_options'] = [];
     $GLOBALS['hb_test_transients'] = [];
+    $GLOBALS['hb_test_roles'] = [];
+    $GLOBALS['hb_test_current_user_caps'] = [];
+}
+
+function get_role(string $role): ?WP_Role {
+    $candidate = $GLOBALS['hb_test_roles'][$role] ?? null;
+    return $candidate instanceof WP_Role ? $candidate : null;
+}
+
+function current_user_can(string $capability): bool {
+    return ($GLOBALS['hb_test_current_user_caps'][$capability] ?? false) === true;
 }
 
 function get_option(string $name, mixed $default = false): mixed {
@@ -80,14 +111,6 @@ function absint(mixed $value): int {
 
 function sanitize_text_field(mixed $value): string {
     return trim(strip_tags((string) $value));
-}
-
-function __(string $text, string $domain = ''): string {
-    return $text;
-}
-
-function esc_html__(string $text, string $domain = ''): string {
-    return $text;
 }
 
 require_once HOTEL_BOOKING_DIR . 'includes/class-hotel-booking-autoloader.php';

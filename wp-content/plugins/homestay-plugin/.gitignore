@@ -1,6 +1,0 @@
-# Thư viện do Composer cài — dựng lại bằng `composer install`, không đưa vào repo.
-/vendor/
-
-# Tệp tạm PHPUnit sinh ra mỗi lần chạy test.
-.phpunit.result.cache
-/.phpunit.cache/

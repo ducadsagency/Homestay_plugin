@@ -6,6 +6,11 @@
 defined('ABSPATH') || exit;
 
 final class Hotel_Booking_Order_Gateway {
+    private const ORDER_LIST_PAGE_SIZE = 50;
+    // KiotViet yêu cầu hai mốc tạo; cửa sổ ngắn tránh HTTP 400 với range lịch sử quá lớn.
+    // Webhook vẫn cập nhật các Order cũ khi chúng thay đổi.
+    private const ORDER_LIST_LOOKBACK_DAYS = 90;
+
     public function __construct(private readonly Hotel_Booking_Client $client) {}
 
     public static function create(): self {
@@ -47,8 +52,56 @@ final class Hotel_Booking_Order_Gateway {
      * @return array<int,array<string,mixed>>
      */
     public function orders(array $filters = []): array {
-        $query = array_merge(['pageIndex' => 1, 'pageSize' => 50], $filters);
-        $query['pageSize'] = min(50, max(1, (int) $query['pageSize']));
+        $query = array_merge(['pageIndex' => 0, 'pageSize' => self::ORDER_LIST_PAGE_SIZE], $filters);
+        $query['pageSize'] = min(self::ORDER_LIST_PAGE_SIZE, max(1, (int) $query['pageSize']));
         return Hotel_Booking_Client::rows($this->client->get('order/list', $query));
+    }
+
+    /**
+     * Tải toàn bộ UUID từ danh sách phân trang của KiotViet.
+     *
+     * Chỉ trả UUID hợp lệ và loại trùng để worker luôn lấy chi tiết qua endpoint
+     * `order/{uuid}`, thay vì ghi trực tiếp row tóm tắt của `order/list`.
+     *
+     * @return array<int,string>
+     */
+    public function all_order_uuids(?DateTimeImmutable $now = null): array {
+        $uuids = [];
+        $pageIndex = 0;
+
+        // KiotViet bắt buộc createdDateFrom/createdDateTo và ví dụ response dùng pageIndex 0.
+        // Không dùng mốc 2000: thực tế KiotViet trả HTTP 400 cho range quá dài.
+        $to = ($now ?? new DateTimeImmutable('now', new DateTimeZone('UTC')))
+            ->setTimezone(new DateTimeZone('UTC'));
+        $from = $to->modify('-' . self::ORDER_LIST_LOOKBACK_DAYS . ' days');
+        $listFilters = [
+            'createdDateFrom' => $from->format('Y-m-d\TH:i:s\Z'),
+            'createdDateTo' => $to->format('Y-m-d\TH:i:s\Z'),
+        ];
+
+        do {
+            $orders = $this->orders(array_merge($listFilters, [
+                'pageIndex' => $pageIndex,
+                'pageSize' => self::ORDER_LIST_PAGE_SIZE,
+            ]));
+
+            foreach ($orders as $order) {
+                $uuid = $order['uuid'] ?? null;
+                if (is_scalar($uuid) && self::is_uuid((string) $uuid)) {
+                    $uuids[(string) $uuid] = true;
+                }
+            }
+
+            $pageIndex++;
+        } while (count($orders) === self::ORDER_LIST_PAGE_SIZE);
+
+        return array_keys($uuids);
+    }
+
+    private static function is_uuid(string $value): bool {
+        return (bool) preg_match(
+            '/^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/',
+            $value
+        );
     }
 }

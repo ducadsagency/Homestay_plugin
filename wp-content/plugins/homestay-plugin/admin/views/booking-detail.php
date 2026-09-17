@@ -14,31 +14,16 @@ $booking = $context['booking'];
             ? __('Không tìm thấy đặt phòng', 'homestay-plugin')
             : sprintf(__('Đặt phòng %s', 'homestay-plugin'), $booking['code'] !== '' ? $booking['code'] : $context['uuid'])); ?>
     </h1>
-    <a class="page-title-action" href="<?php echo esc_url(Hotel_Booking_Admin::url()); ?>">
+    <a class="page-title-action" href="<?php echo esc_url(Hotel_Booking_Admin::url(Hotel_Booking_Admin::PAGE, $context['listUrlArgs'])); ?>">
         <?php esc_html_e('Quay lại danh sách', 'homestay-plugin'); ?>
     </a>
     <hr class="wp-header-end">
 
-    <?php if (isset($_GET['hb_resynced'])) : ?>
-        <div class="notice notice-<?php echo $_GET['hb_resynced'] === '1' ? 'success' : 'error'; ?> is-dismissible">
-            <p>
-                <?php echo $_GET['hb_resynced'] === '1'
-                    ? esc_html__('Đã đọc lại đặt phòng từ KiotViet.', 'homestay-plugin')
-                    : esc_html__('Đọc lại thất bại. Xem lỗi gần nhất ở trang Vận hành.', 'homestay-plugin'); ?>
-            </p>
-        </div>
-    <?php endif; ?>
-
     <?php if ($booking === null) : ?>
         <p>
-            <?php esc_html_e('Bản sao trong cơ sở dữ liệu chưa có đặt phòng này. Có thể nó vừa được tạo và webhook chưa về, hoặc uuid không đúng.', 'homestay-plugin'); ?>
+            <?php esc_html_e('Bản sao trong cơ sở dữ liệu chưa có đặt phòng này. Có thể nó vừa được tạo và webhook chưa về, hoặc mã đặt phòng không đúng.', 'homestay-plugin'); ?>
         </p>
-        <form method="post" action="<?php echo esc_url(admin_url('admin-post.php')); ?>">
-            <input type="hidden" name="action" value="<?php echo esc_attr($context['resyncAction']); ?>">
-            <input type="hidden" name="uuid" value="<?php echo esc_attr($context['uuid']); ?>">
-            <?php wp_nonce_field($context['resyncAction']); ?>
-            <?php submit_button(__('Thử đọc từ KiotViet', 'homestay-plugin'), 'primary', 'submit', false); ?>
-        </form>
+        <p class="description"><?php esc_html_e('Nếu dữ liệu chưa xuất hiện, hãy kiểm tra trạng thái đồng bộ tại trang Vận hành.', 'homestay-plugin'); ?></p>
     <?php else : ?>
 
     <div class="hb-summary">
@@ -95,7 +80,7 @@ $booking = $context['booking'];
 
     <h2><?php esc_html_e('Chi tiết phòng và phụ phí', 'homestay-plugin'); ?></h2>
     <?php if ($booking['details'] === []) : ?>
-        <p><?php esc_html_e('Bản sao chưa có dòng chi tiết nào. Bấm đọc lại từ KiotViet ở cuối trang.', 'homestay-plugin'); ?></p>
+        <p><?php esc_html_e('Bản sao chưa có dòng chi tiết nào. Kiểm tra trạng thái đồng bộ tại trang Vận hành nếu dữ liệu dự kiến đã có.', 'homestay-plugin'); ?></p>
     <?php else : ?>
         <table class="wp-list-table widefat fixed striped">
             <thead>
@@ -189,16 +174,5 @@ $booking = $context['booking'];
             <tr><th><?php esc_html_e('Tổng cộng', 'homestay-plugin'); ?></th><td><strong><?php echo esc_html(Hotel_Booking_Bookings_Page::money((float) $booking['pricing']['total'])); ?></strong></td></tr>
         </tbody>
     </table>
-
-    <h2><?php esc_html_e('Thao tác', 'homestay-plugin'); ?></h2>
-    <form method="post" action="<?php echo esc_url(admin_url('admin-post.php')); ?>">
-        <input type="hidden" name="action" value="<?php echo esc_attr($context['resyncAction']); ?>">
-        <input type="hidden" name="uuid" value="<?php echo esc_attr($booking['uuid']); ?>">
-        <?php wp_nonce_field($context['resyncAction']); ?>
-        <?php submit_button(__('Đọc lại từ KiotViet', 'homestay-plugin'), 'secondary', 'submit', false); ?>
-        <p class="description">
-            <?php esc_html_e('Tải lại đặt phòng này từ KiotViet và cập nhật bản sao. Không thay đổi gì trên KiotViet — muốn sửa hoặc huỷ đặt phòng thì thao tác trực tiếp trên KiotViet.', 'homestay-plugin'); ?>
-        </p>
-    </form>
     <?php endif; ?>
 </div>

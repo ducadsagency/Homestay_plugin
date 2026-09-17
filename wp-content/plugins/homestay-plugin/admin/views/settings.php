@@ -89,6 +89,65 @@ defined('ABSPATH') || exit;
                 </td>
             </tr>
         </table>
+        <h2><?php esc_html_e('Promotions by time slots', 'homestay-plugin'); ?></h2>
+        <p class="description"><?php esc_html_e('Rules belong to a single branch. When several rules match, only the highest percentage applies.', 'homestay-plugin'); ?></p>
+
+        <?php if ($context['promotionError'] !== null) : ?>
+            <div class="notice notice-warning inline"><p><?php echo esc_html($context['promotionError']); ?></p></div>
+        <?php elseif ($context['promotionBranches'] === []) : ?>
+            <div class="notice notice-warning inline"><p><?php esc_html_e('No branches are available for promotion configuration.', 'homestay-plugin'); ?></p></div>
+        <?php else : ?>
+            <p>
+                <label for="hb-promotion-branch"><?php esc_html_e('Branch to view', 'homestay-plugin'); ?></label><br>
+                <select id="hb-promotion-branch">
+                    <?php foreach ($context['promotionBranches'] as $branch) : ?>
+                        <option value="<?php echo esc_attr((string) $branch['id']); ?>"><?php echo esc_html($branch['name'] !== '' ? $branch['name'] : $branch['code']); ?></option>
+                    <?php endforeach; ?>
+                </select>
+            </p>
+
+            <?php foreach ($context['promotionBranches'] as $branch) : ?>
+                <?php $branchId = (int) $branch['id']; ?>
+                <fieldset class="hb-promotion-branch" data-branch-id="<?php echo esc_attr((string) $branchId); ?>">
+                    <legend><?php echo esc_html($branch['name'] !== '' ? $branch['name'] : $branch['code']); ?></legend>
+                    <table class="widefat striped" role="presentation">
+                        <thead><tr>
+                            <th scope="col"><?php esc_html_e('Active', 'homestay-plugin'); ?></th>
+                            <th scope="col"><?php esc_html_e('Minimum consecutive slots', 'homestay-plugin'); ?></th>
+                            <th scope="col"><?php esc_html_e('Minimum rooms', 'homestay-plugin'); ?></th>
+                            <th scope="col"><?php esc_html_e('Discount (%)', 'homestay-plugin'); ?></th>
+                            <th scope="col"><span class="screen-reader-text"><?php esc_html_e('Actions', 'homestay-plugin'); ?></span></th>
+                        </tr></thead>
+                        <tbody data-promotion-rules>
+                            <?php foreach ($context['promotionRules'][$branchId] ?? [] as $index => $rule) : ?>
+                                <tr data-promotion-rule>
+                                    <td>
+                                        <input type="hidden" name="hotel_booking_branch_promotion_rules[<?php echo esc_attr((string) $branchId); ?>][<?php echo esc_attr((string) $index); ?>][id]" value="<?php echo esc_attr($rule['id']); ?>">
+                                        <input type="hidden" name="hotel_booking_branch_promotion_rules[<?php echo esc_attr((string) $branchId); ?>][<?php echo esc_attr((string) $index); ?>][active]" value="0">
+                                        <label><input type="checkbox" name="hotel_booking_branch_promotion_rules[<?php echo esc_attr((string) $branchId); ?>][<?php echo esc_attr((string) $index); ?>][active]" value="1" <?php checked($rule['active']); ?>> <span class="screen-reader-text"><?php esc_html_e('Active rule', 'homestay-plugin'); ?></span></label>
+                                    </td>
+                                    <td><input type="number" min="1" step="1" required name="hotel_booking_branch_promotion_rules[<?php echo esc_attr((string) $branchId); ?>][<?php echo esc_attr((string) $index); ?>][minimumConsecutiveSlots]" value="<?php echo esc_attr((string) $rule['minimumConsecutiveSlots']); ?>"></td>
+                                    <td><input type="number" min="1" step="1" required name="hotel_booking_branch_promotion_rules[<?php echo esc_attr((string) $branchId); ?>][<?php echo esc_attr((string) $index); ?>][minimumRooms]" value="<?php echo esc_attr((string) $rule['minimumRooms']); ?>"></td>
+                                    <td><input type="number" min="1" max="100" step="1" required name="hotel_booking_branch_promotion_rules[<?php echo esc_attr((string) $branchId); ?>][<?php echo esc_attr((string) $index); ?>][percent]" value="<?php echo esc_attr((string) $rule['percent']); ?>"></td>
+                                    <td><button class="button-link-delete" type="button" data-remove-promotion-rule><?php esc_html_e('Delete', 'homestay-plugin'); ?></button></td>
+                                </tr>
+                                <tr class="description"><td colspan="5"><?php printf(esc_html__('From %1$d consecutive slots and %2$d rooms: discount %3$d%%.', 'homestay-plugin'), (int) $rule['minimumConsecutiveSlots'], (int) $rule['minimumRooms'], (int) $rule['percent']); ?></td></tr>
+                            <?php endforeach; ?>
+                        </tbody>
+                    </table>
+                    <p><button class="button" type="button" data-add-promotion-rule><?php esc_html_e('Add rule', 'homestay-plugin'); ?></button></p>
+                </fieldset>
+            <?php endforeach; ?>
+            <template id="hb-promotion-rule-template">
+                <tr data-promotion-rule>
+                    <td><input type="hidden" data-rule-field="id"><input type="hidden" data-rule-field="active" value="0"><label><input type="checkbox" data-rule-field="active" value="1" checked> <span class="screen-reader-text"><?php esc_html_e('Active rule', 'homestay-plugin'); ?></span></label></td>
+                    <td><input type="number" min="1" step="1" required value="1" data-rule-field="minimumConsecutiveSlots"></td>
+                    <td><input type="number" min="1" step="1" required value="1" data-rule-field="minimumRooms"></td>
+                    <td><input type="number" min="1" max="100" step="1" required value="1" data-rule-field="percent"></td>
+                    <td><button class="button-link-delete" type="button" data-remove-promotion-rule><?php esc_html_e('Delete', 'homestay-plugin'); ?></button></td>
+                </tr>
+            </template>
+        <?php endif; ?>
         <?php submit_button(); ?>
     </form>
 
@@ -96,18 +155,6 @@ defined('ABSPATH') || exit;
     <p>
         <?php esc_html_e('URL nhận webhook:', 'homestay-plugin'); ?>
         <code><?php echo esc_html($context['webhookUrl']); ?></code>
-    </p>
-
-    <h2><?php esc_html_e('Bảng lịch đặt phòng', 'homestay-plugin'); ?></h2>
-    <p>
-        <?php esc_html_e('Dán shortcode sau vào trang cần hiển thị bảng lịch đặt phòng:', 'homestay-plugin'); ?>
-        <code><?php echo esc_html($context['gridShortcode']); ?></code>
-    </p>
-    <p class="description">
-        <?php esc_html_e('Thuộc tính: branch (chi nhánh mở sẵn), from (ngày bắt đầu dạng 2026-09-01), days (số ngày), title (tiêu đề).', 'homestay-plugin'); ?>
-    </p>
-    <p class="description">
-        <?php esc_html_e('Bảng chỉ hiển thị dữ liệu do máy chủ cung cấp. Khi chưa nối nguồn dữ liệu, thêm preview="1" để xem thử bố cục bằng dữ liệu sinh tự động.', 'homestay-plugin'); ?>
     </p>
 
     <h2><?php esc_html_e('Giao diện đặt phòng thử', 'homestay-plugin'); ?></h2>

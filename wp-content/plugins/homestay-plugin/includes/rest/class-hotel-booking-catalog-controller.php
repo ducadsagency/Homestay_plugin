@@ -10,6 +10,8 @@ defined('ABSPATH') || exit;
 final class Hotel_Booking_Catalog_Controller extends Hotel_Booking_Rest_Controller {
     private const RATE_LIMIT = 120;
     private const RATE_WINDOW = 60;
+    private const GRID_RATE_LIMIT = 6;
+    private const GRID_RATE_WINDOW = 60;
 
     public function __construct(
         private readonly Hotel_Booking_Catalog_Source $catalog,
@@ -45,6 +47,29 @@ final class Hotel_Booking_Catalog_Controller extends Hotel_Booking_Rest_Controll
                 ],
                 'checkInTime' => self::arg_datetime(),
                 'checkOutTime' => self::arg_datetime(),
+            ],
+        ]);
+
+        register_rest_route(self::REST_NAMESPACE, '/availability-grid', $public + [
+            'callback' => [$this, 'availability_grid'],
+            'args' => [
+                'branchId' => self::arg_branch_id(),
+                'from' => [
+                    'required' => true,
+                    'type' => 'string',
+                    'sanitize_callback' => 'sanitize_text_field',
+                    'validate_callback' => static fn($value): bool => is_string($value)
+                        && self::calendar_day((string) $value) !== null,
+                ],
+                'days' => [
+                    'required' => false,
+                    'default' => Hotel_Booking_Availability_Grid::MAX_DAYS,
+                    'type' => 'integer',
+                    'sanitize_callback' => 'absint',
+                    'validate_callback' => static fn($value): bool => is_numeric($value)
+                        && (int) $value >= 1
+                        && (int) $value <= Hotel_Booking_Availability_Grid::MAX_DAYS,
+                ],
             ],
         ]);
 
@@ -108,6 +133,24 @@ final class Hotel_Booking_Catalog_Controller extends Hotel_Booking_Rest_Controll
         });
     }
 
+    public function availability_grid(WP_REST_Request $request): WP_REST_Response {
+        return $this->handle(function () use ($request): WP_REST_Response {
+            if ($limited = $this->rate_limit('availability-grid', self::GRID_RATE_LIMIT, self::GRID_RATE_WINDOW)) {
+                return $limited;
+            }
+            $from = self::calendar_day((string) $request->get_param('from'));
+            if ($from === null) {
+                throw new InvalidArgumentException('Ngày bắt đầu không hợp lệ.');
+            }
+            $grid = new Hotel_Booking_Availability_Grid($this->catalog);
+            return $this->ok($grid->for_branch(
+                (int) $request->get_param('branchId'),
+                $from,
+                (int) $request->get_param('days')
+            ));
+        });
+    }
+
     public function products(WP_REST_Request $request): WP_REST_Response {
         return $this->handle(function () use ($request): WP_REST_Response {
             if ($limited = $this->rate_limit('catalog', self::RATE_LIMIT, self::RATE_WINDOW)) {
@@ -132,5 +175,11 @@ final class Hotel_Booking_Catalog_Controller extends Hotel_Booking_Rest_Controll
             $items = Hotel_Booking_Catalog_Dto::products($rows, $this->catalog->pricebook($branchId));
             return $this->ok(['items' => $items]);
         });
+    }
+
+    private static function calendar_day(string $value): ?DateTimeImmutable {
+        $zone = Hotel_Booking_Settings::kiotviet_timezone();
+        $day = DateTimeImmutable::createFromFormat('!Y-m-d', trim($value), $zone);
+        return $day instanceof DateTimeImmutable && $day->format('Y-m-d') === trim($value) ? $day : null;
     }
 }

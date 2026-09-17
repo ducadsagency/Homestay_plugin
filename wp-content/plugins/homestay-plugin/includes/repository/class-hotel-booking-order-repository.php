@@ -18,6 +18,15 @@ final class Hotel_Booking_Order_Repository extends Hotel_Booking_Repository_Base
         'subTotal', 'discountValue',
     ];
 
+    /** Field đọc thêm do plugin bổ sung từ Customer API, không thuộc payload Order. */
+    private const ORDER_READ_FIELDS = [
+        'uuid', 'customerId', 'customerName', 'purchaseDate', 'code', 'branchId', 'status', 'modifiedDate',
+        'retailerId', 'discount', 'soldById', 'createdDate', 'createdBy', 'createdByName',
+        'modifiedBy', 'discountRatio', 'total', 'totalPayment', 'surcharge', 'saleChannelId',
+        'originVersion', 'historyNote', 'isCompletedPayment', 'adultQuantity', 'childQuantity',
+        'subTotal', 'discountValue',
+    ];
+
     /** 25 field Order Detail theo db.md §7. */
     public const DETAIL_FIELDS = [
         'id', 'orderId', 'uuid', 'productId', 'quantity', 'price', 'discount', 'createdDate',
@@ -97,7 +106,7 @@ final class Hotel_Booking_Order_Repository extends Hotel_Booking_Repository_Base
      * @return array<string,mixed>|null
      */
     public function find(string $uuid): ?array {
-        $columns = '`' . implode('`,`', self::ORDER_FIELDS) . '`';
+        $columns = '`' . implode('`,`', self::ORDER_READ_FIELDS) . '`';
         $order = $this->db->get_row(
             $this->db->prepare("SELECT {$columns} FROM `{$this->table('hotel_orders')}` WHERE uuid = %s", $uuid),
             ARRAY_A
@@ -108,6 +117,20 @@ final class Hotel_Booking_Order_Repository extends Hotel_Booking_Repository_Base
         $order['orderDetails'] = $this->details($uuid);
         $order['attachments'] = $this->attachments($uuid);
         return $order;
+    }
+
+    /** Cập nhật tên đã xác minh từ Customer API cho toàn bộ booking của khách. */
+    public function update_customer_name(int $customerId, string $customerName): bool {
+        if ($customerId <= 0 || $customerName === '') {
+            return false;
+        }
+        return $this->db->update(
+            $this->table('hotel_orders'),
+            ['customerName' => $customerName],
+            ['customerId' => $customerId],
+            ['%s'],
+            ['%d']
+        ) !== false;
     }
 
     /** @return array<int,array<string,mixed>> */
@@ -137,6 +160,39 @@ final class Hotel_Booking_Order_Repository extends Hotel_Booking_Repository_Base
     }
 
     /**
+     * Thời gian lưu trú đầu/cuối của các booking trên một trang admin.
+     *
+     * @param array<int,string> $orderUuids
+     * @return array<string,array{checkInTime:string,checkOutTime:string}>
+     */
+    public function stay_times(array $orderUuids): array {
+        $orderUuids = array_values(array_unique(array_filter($orderUuids, [self::class, 'is_uuid'])));
+        if ($orderUuids === []) {
+            return [];
+        }
+        $placeholders = implode(',', array_fill(0, count($orderUuids), '%s'));
+        $table = $this->table('hotel_order_details');
+        $sql = "SELECT orderUuid, MIN(checkInTime) AS checkInTime, MAX(checkOutTime) AS checkOutTime
+FROM `{$table}`
+WHERE orderUuid IN ({$placeholders})
+AND (isDeleted IS NULL OR isDeleted = 0)
+GROUP BY orderUuid";
+        $rows = $this->db->get_results($this->db->prepare($sql, ...$orderUuids), ARRAY_A);
+        $times = [];
+        foreach (is_array($rows) ? $rows : [] as $row) {
+            $uuid = is_string($row['orderUuid'] ?? null) ? $row['orderUuid'] : '';
+            if ($uuid === '') {
+                continue;
+            }
+            $times[$uuid] = [
+                'checkInTime' => (string) ($row['checkInTime'] ?? ''),
+                'checkOutTime' => (string) ($row['checkOutTime'] ?? ''),
+            ];
+        }
+        return $times;
+    }
+
+    /**
      * Danh sách booking, phân trang bằng cursor (createdDate + uuid) để không lệch khi
      * có bản ghi mới chèn vào giữa lúc frontend đang duyệt.
      *
@@ -152,7 +208,7 @@ final class Hotel_Booking_Order_Repository extends Hotel_Booking_Repository_Base
             $args[] = $cursor['createdDate'];
             $args[] = $cursor['uuid'];
         }
-        $columns = '`' . implode('`,`', self::ORDER_FIELDS) . '`';
+        $columns = '`' . implode('`,`', self::ORDER_READ_FIELDS) . '`';
         $sql = "SELECT {$columns} FROM `{$this->table('hotel_orders')}` WHERE " . implode(' AND ', $where)
             . ' ORDER BY createdDate DESC, uuid DESC LIMIT %d';
         $args[] = $pageSize + 1;
@@ -214,7 +270,7 @@ final class Hotel_Booking_Order_Repository extends Hotel_Booking_Repository_Base
      */
     public function search(array $filters, int $perPage, int $offset): array {
         [$where, $args] = $this->build_where($filters);
-        $columns = '`' . implode('`,`', self::ORDER_FIELDS) . '`';
+        $columns = '`' . implode('`,`', self::ORDER_READ_FIELDS) . '`';
         $sql = "SELECT {$columns} FROM `{$this->table('hotel_orders')}` WHERE " . implode(' AND ', $where)
             . ' ORDER BY createdDate DESC, uuid DESC LIMIT %d OFFSET %d';
         $args[] = max(1, $perPage);
@@ -238,6 +294,135 @@ final class Hotel_Booking_Order_Repository extends Hotel_Booking_Repository_Base
     }
 
     /** Số booking theo từng trạng thái, dùng cho bộ lọc nhanh ở admin. */
+    /**
+     * Offset pagination for the booking dashboard's local mirror filters.
+     *
+     * @param array<string,mixed> $filters
+     * @return array<int,array<string,mixed>>
+     */
+    public function search_admin(array $filters, int $limit, int $offset): array {
+        [$join, $where, $args, $orderBy, $order] = $this->admin_query_parts($filters);
+        $columns = 'o.`' . implode('`,o.`', self::ORDER_READ_FIELDS) . '`';
+        $sql = "SELECT {$columns} FROM `{$this->table('hotel_orders')}` o{$join} WHERE " . implode(' AND ', $where)
+            . " ORDER BY {$orderBy} {$order}, o.uuid DESC LIMIT %d OFFSET %d";
+        $args[] = max(1, $limit);
+        $args[] = max(0, $offset);
+        $rows = $this->db->get_results($this->db->prepare($sql, ...$args), ARRAY_A);
+        return is_array($rows) ? $rows : [];
+    }
+
+    /**
+     * @param array<string,mixed> $filters
+     */
+    public function count_admin(array $filters): int {
+        [$join, $where, $args] = $this->admin_query_parts($filters);
+        $sql = "SELECT COUNT(*) FROM `{$this->table('hotel_orders')}` o{$join} WHERE " . implode(' AND ', $where);
+        $total = $args === []
+            ? $this->db->get_var($sql)
+            : $this->db->get_var($this->db->prepare($sql, ...$args));
+        return is_numeric($total) ? (int) $total : 0;
+    }
+
+    /**
+     * @param array<string,mixed> $filters
+     * @return Generator<int,array<string,mixed>>
+     */
+    public function stream_admin(array $filters, int $batchSize): Generator {
+        $batchSize = max(1, $batchSize);
+        $offset = 0;
+        do {
+            $rows = $this->search_admin($filters, $batchSize, $offset);
+            $stayTimes = $this->stay_times(array_column($rows, 'uuid'));
+            foreach ($rows as $row) {
+                $uuid = (string) ($row['uuid'] ?? '');
+                yield array_merge($row, $stayTimes[$uuid] ?? []);
+            }
+            $count = count($rows);
+            $offset += $count;
+        } while ($count === $batchSize);
+    }
+
+    /** @return array<int,int> */
+    public function admin_branch_ids(): array {
+        $rows = $this->db->get_col(
+            "SELECT DISTINCT branchId FROM `{$this->table('hotel_orders')}` WHERE branchId > 0 ORDER BY branchId ASC"
+        );
+        $branchIds = [];
+        foreach (is_array($rows) ? $rows : [] as $branchId) {
+            if (is_numeric($branchId) && (int) $branchId > 0) {
+                $branchIds[] = (int) $branchId;
+            }
+        }
+        return array_values(array_unique($branchIds));
+    }
+
+    /**
+     * @param array<string,mixed> $filters
+     * @return array{0:string,1:string[],2:array<int,mixed>,3:string,4:string}
+     */
+    private function admin_query_parts(array $filters): array {
+        $where = ['1=1'];
+        $args = [];
+        if (!empty($filters['branchId'])) {
+            $where[] = 'o.branchId = %d';
+            $args[] = (int) $filters['branchId'];
+        }
+        if (isset($filters['status']) && $filters['status'] !== null && $filters['status'] !== '') {
+            $where[] = 'o.status = %d';
+            $args[] = (int) $filters['status'];
+        }
+        if (!empty($filters['saleChannelId'])) {
+            $where[] = 'o.saleChannelId = %d';
+            $args[] = (int) $filters['saleChannelId'];
+        }
+        if (($filters['payment'] ?? null) === 'paid' || ($filters['payment'] ?? null) === 'unpaid') {
+            $where[] = 'o.isCompletedPayment = %d';
+            $args[] = $filters['payment'] === 'paid' ? 1 : 0;
+        }
+        foreach (['createdFrom' => '>=', 'createdTo' => '<='] as $filter => $operator) {
+            if (!empty($filters[$filter])) {
+                $where[] = "o.createdDate {$operator} %s";
+                $args[] = (string) $filters[$filter];
+            }
+        }
+        if (!empty($filters['search'])) {
+            $like = '%' . $this->db->esc_like((string) $filters['search']) . '%';
+            $where[] = '(o.code LIKE %s OR o.customerName LIKE %s)';
+            $args[] = $like;
+            $args[] = $like;
+        }
+
+        $stayRequested = in_array((string) ($filters['orderby'] ?? ''), ['checkInTime', 'checkOutTime'], true);
+        foreach (['checkInFrom', 'checkInTo', 'checkOutFrom', 'checkOutTo'] as $filter) {
+            if (!empty($filters[$filter])) {
+                $stayRequested = true;
+                $column = str_starts_with($filter, 'checkIn') ? 'checkInTime' : 'checkOutTime';
+                $operator = str_ends_with($filter, 'From') ? '>=' : '<=';
+                $where[] = "stay.{$column} {$operator} %s";
+                $args[] = (string) $filters[$filter];
+            }
+        }
+
+        $join = '';
+        if ($stayRequested) {
+            $details = $this->table('hotel_order_details');
+            $join = " LEFT JOIN (SELECT orderUuid, MIN(checkInTime) AS checkInTime, MAX(checkOutTime) AS checkOutTime FROM `{$details}` WHERE isDeleted IS NULL OR isDeleted = 0 GROUP BY orderUuid) stay ON stay.orderUuid = o.uuid";
+        }
+
+        $orderBy = match ($filters['orderby'] ?? null) {
+            'code' => 'o.code',
+            'customerName' => 'o.customerName',
+            'saleChannel' => 'o.saleChannelId',
+            'checkInTime' => 'stay.checkInTime',
+            'checkOutTime' => 'stay.checkOutTime',
+            'total' => 'o.total',
+            default => 'o.createdDate',
+        };
+        $order = ($filters['order'] ?? null) === 'ASC' ? 'ASC' : 'DESC';
+
+        return [$join, $where, $args, $orderBy, $order];
+    }
+
     public function count_by_status(): array {
         $rows = $this->db->get_results(
             "SELECT status, COUNT(*) AS total FROM `{$this->table('hotel_orders')}` GROUP BY status",
@@ -324,6 +509,13 @@ AND uuid <> %s";
 
     private static function encode_cursor(string $createdDate, string $uuid): string {
         return rtrim(strtr(base64_encode($createdDate . '|' . $uuid), '+/', '-_'), '=');
+    }
+
+    private static function is_uuid(mixed $value): bool {
+        return is_string($value) && (bool) preg_match(
+            '/^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/',
+            $value
+        );
     }
 
     /** @return array{createdDate:string,uuid:string}|null */

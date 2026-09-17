@@ -41,6 +41,7 @@
 | childQuantity | Order | int | optional ở create request | `childQuantity` | No | §18 → nullable |
 | subTotal | Order | money | response | `subTotal` | No | §17 → DECIMAL |
 | discountValue | Order | money | response | `discountValue` | No | §17 → DECIMAL |
+| name | Customer detail (`GET /customer/{id}`) | string | response | `customerName` | **Yes** | Tên hiển thị được xác minh từ `customerId`; không thuộc response Order và chỉ lưu tên, không lưu thông tin liên hệ khách |
 | — | — | — | — | `rawPayload` | **Yes** | Bản JSON gốc của response. Không có trong KiotViet. Giữ để không mất field mới và để đối soát khi debug |
 | — | — | — | — | `syncedAt` | **Yes** | Thời điểm plugin ghi mirror. Không có trong KiotViet |
 
@@ -183,7 +184,7 @@ Theo `document.md §4`. Không có field nào trong nhóm này được coi là 
 | Chỉ số | Giá trị |
 | --- | --- |
 | Column lấy trực tiếp từ tài liệu KiotViet | 61 (Order 26 + Order Detail 25 + Sale Channel 6 + Attachment 4) |
-| Column plugin tự bổ sung trong bảng mirror | 8 (`rawPayload` x4, `syncedAt` x3, `orderUuid` ở attachments x1) |
+| Column plugin tự bổ sung trong bảng mirror | 9 (`customerName` x1, `rawPayload` x4, `syncedAt` x3, `orderUuid` ở attachments x1) |
 | Column trong bảng PLUGIN EXTENSION thuần | 41 |
 | Field KiotViet bị rename | 0 |
 

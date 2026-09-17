@@ -5,17 +5,12 @@
  * PHẠM VI (docs/phases/README.md): các trang này chỉ ĐỌC dữ liệu mirror và chạy thao tác
  * đồng bộ. KHÔNG có chức năng sửa hay huỷ booking, vì tài liệu KiotViet không công bố
  * endpoint tương ứng (document.md §1, §11) và Task 7 ghi rõ "không tạo CRUD booking".
- *
- * NGOẠI LỆ: Hotel_Booking_Catalog_Page (menu "Cơ sở & Phòng") GHI đầy đủ vào nhóm bảng
- * hotel_site_* — danh mục của website, không phải dữ liệu gương KiotViet. Đừng đọc câu
- * "chỉ ĐỌC" ở trên rồi bỏ qua màn đó khi rà quyền ghi/nonce. Xem docblock của lớp ấy.
  */
 defined('ABSPATH') || exit;
 
 final class Hotel_Booking_Admin {
     public const PAGE = 'hotel-booking';
     public const PAGE_OPERATIONS = 'hotel-booking-operations';
-    public const PAGE_CATALOG = 'hotel-booking-catalog';
     public const PAGE_SETTINGS = 'hotel-booking-settings';
     public const GROUP = 'hotel_booking';
     public const CAPABILITY = 'manage_options';
@@ -32,14 +27,13 @@ final class Hotel_Booking_Admin {
         add_action('admin_enqueue_scripts', [$this, 'assets']);
         Hotel_Booking_Bookings_Page::instance()->register();
         Hotel_Booking_Operations_Page::instance()->register();
-        Hotel_Booking_Catalog_Page::instance()->register();
     }
 
     public function menu(): void {
         add_menu_page(
             __('Homestay Plugin', 'homestay-plugin'),
             __('Homestay', 'homestay-plugin'),
-            self::CAPABILITY,
+            Hotel_Booking_Admin_Capabilities::VIEW_BOOKINGS,
             self::PAGE,
             [Hotel_Booking_Bookings_Page::instance(), 'render'],
             'dashicons-admin-multisite',
@@ -49,7 +43,7 @@ final class Hotel_Booking_Admin {
             self::PAGE,
             __('Đặt phòng', 'homestay-plugin'),
             __('Đặt phòng', 'homestay-plugin'),
-            self::CAPABILITY,
+            Hotel_Booking_Admin_Capabilities::VIEW_BOOKINGS,
             self::PAGE,
             [Hotel_Booking_Bookings_Page::instance(), 'render']
         );
@@ -63,14 +57,6 @@ final class Hotel_Booking_Admin {
         );
         add_submenu_page(
             self::PAGE,
-            __('Cơ sở & Phòng', 'homestay-plugin'),
-            __('Cơ sở & Phòng', 'homestay-plugin'),
-            self::CAPABILITY,
-            self::PAGE_CATALOG,
-            [Hotel_Booking_Catalog_Page::instance(), 'render']
-        );
-        add_submenu_page(
-            self::PAGE,
             __('Cấu hình', 'homestay-plugin'),
             __('Cấu hình', 'homestay-plugin'),
             self::CAPABILITY,
@@ -79,9 +65,23 @@ final class Hotel_Booking_Admin {
         );
     }
 
-    /** Chỉ nạp CSS trên đúng các trang của plugin, không làm nặng phần còn lại của admin. */
+    /** Chỉ nạp tài nguyên dashboard trên đúng màn hình danh sách đặt phòng. */
     public function assets(string $hook): void {
-        if (!str_contains($hook, self::PAGE)) {
+        if ($hook === 'homestay_page_' . self::PAGE_SETTINGS) {
+            wp_enqueue_script(
+                'hotel-booking-promotion-settings',
+                plugins_url('admin/assets/promotion-settings.js', HOTEL_BOOKING_FILE),
+                [],
+                HOTEL_BOOKING_VERSION,
+                true
+            );
+            return;
+        }
+
+        if (!in_array($hook, [
+            'toplevel_page_' . self::PAGE,
+            'homestay_page_' . self::PAGE,
+        ], true)) {
             return;
         }
         wp_enqueue_style(
@@ -90,6 +90,14 @@ final class Hotel_Booking_Admin {
             [],
             HOTEL_BOOKING_VERSION
         );
+        wp_register_script(
+            'hotel-booking-bookings-page',
+            plugins_url('assets/bookings-page.js', HOTEL_BOOKING_FILE),
+            [],
+            HOTEL_BOOKING_VERSION,
+            true
+        );
+        wp_enqueue_script('hotel-booking-bookings-page');
     }
 
     public function settings(): void {
@@ -115,6 +123,11 @@ final class Hotel_Booking_Admin {
             'type' => 'string',
             'sanitize_callback' => [self::class, 'sanitize_timezone'],
             'default' => '',
+        ]);
+        register_setting(self::GROUP, Hotel_Booking_Branch_Promotion_Rules::OPTION, [
+            'type' => 'array',
+            'sanitize_callback' => [Hotel_Booking_Branch_Promotion_Rules::class, 'sanitize'],
+            'default' => [],
         ]);
     }
 
@@ -144,6 +157,14 @@ final class Hotel_Booking_Admin {
         if (!current_user_can(self::CAPABILITY)) {
             return;
         }
+        $promotionBranches = [];
+        $promotionError = null;
+        try {
+            $promotionBranches = Hotel_Booking_Catalog_Dto::branches(Hotel_Booking_Catalog_Gateway::create()->branches());
+        } catch (Throwable) {
+            $promotionError = __('Unable to load branches for promotion settings.', 'homestay-plugin');
+        }
+
         $context = [
             'webhook' => Hotel_Booking_Settings::webhook(),
             'corsOrigins' => (string) get_option(Hotel_Booking_Settings::OPTION_CORS, ''),
@@ -155,7 +176,11 @@ final class Hotel_Booking_Admin {
             'hasActionScheduler' => function_exists('as_enqueue_async_action'),
             'apiKeyFromConstant' => defined('HOTEL_BOOKING_PUBLIC_API_KEY'),
             'demoShortcode' => '[' . Hotel_Booking_Shortcode::TAG . ']',
-            'gridShortcode' => '[' . Hotel_Booking_Grid_Shortcode::TAG . ']',
+            'promotionBranches' => $promotionBranches,
+            'promotionRules' => Hotel_Booking_Branch_Promotion_Rules::sanitize(
+                get_option(Hotel_Booking_Branch_Promotion_Rules::OPTION, [])
+            ),
+            'promotionError' => $promotionError,
         ];
         require HOTEL_BOOKING_DIR . 'admin/views/settings.php';
     }

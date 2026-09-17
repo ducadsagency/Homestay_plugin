@@ -20,6 +20,18 @@ defined('ABSPATH') || exit;
         </div>
     <?php endif; ?>
 
+    <?php if (isset($_GET['hb_orders_total'])) : ?>
+        <?php $ordersNoticeType = ($_GET['hb_orders_list_failed'] ?? '') === '1' ? 'error' : ((int) ($_GET['hb_orders_failed'] ?? 0) > 0 ? 'warning' : 'success'); ?>
+        <div class="notice notice-<?php echo esc_attr($ordersNoticeType); ?> is-dismissible">
+            <p><?php echo esc_html(sprintf(
+                __('Đã đọc %1$d đặt phòng: đồng bộ %2$d, lỗi %3$d.', 'homestay-plugin'),
+                (int) $_GET['hb_orders_total'],
+                (int) ($_GET['hb_orders_synced'] ?? 0),
+                (int) ($_GET['hb_orders_failed'] ?? 0)
+            )); ?></p>
+        </div>
+    <?php endif; ?>
+
     <?php if (!$context['isConfigured']) : ?>
         <div class="notice notice-error">
             <p>
@@ -44,6 +56,16 @@ defined('ABSPATH') || exit;
         <?php submit_button(__('Đồng bộ ngay', 'homestay-plugin'), 'primary', 'submit', false); ?>
         <p class="description">
             <?php esc_html_e('Đọc lại danh sách kênh bán, dò lại các yêu cầu đặt phòng chưa rõ kết quả và xoá bộ nhớ đệm danh mục. Không thay đổi gì trên KiotViet.', 'homestay-plugin'); ?>
+        </p>
+    </form>
+
+    <h2><?php esc_html_e('Đồng bộ danh sách đặt phòng', 'homestay-plugin'); ?></h2>
+    <form method="post" action="<?php echo esc_url(admin_url('admin-post.php')); ?>">
+        <input type="hidden" name="action" value="<?php echo esc_attr($context['syncOrdersAction']); ?>">
+        <?php wp_nonce_field($context['syncOrdersAction']); ?>
+        <?php submit_button(__('Đồng bộ đặt phòng', 'homestay-plugin'), 'secondary', 'submit', false); ?>
+        <p class="description">
+            <?php esc_html_e('Đọc danh sách đặt phòng từ KiotViet và cập nhật bản sao WordPress. Không thay đổi dữ liệu trên KiotViet.', 'homestay-plugin'); ?>
         </p>
     </form>
 

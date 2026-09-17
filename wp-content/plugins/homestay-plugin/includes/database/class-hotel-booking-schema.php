@@ -28,13 +28,6 @@ final class Hotel_Booking_Schema {
         'hotel_sync_state',
         'hotel_booking_addons',
         'hotel_plugin_order_discounts',
-        // Nhóm hotel_site_*: dữ liệu CỦA WEBSITE, không phải mirror KiotViet.
-        'hotel_site_branches',
-        'hotel_site_rooms',
-        'hotel_site_slots',
-        'hotel_site_combo_rules',
-        'hotel_site_bookings',
-        'hotel_site_booking_slots',
     ];
 
     /** Tên bảng đầy đủ, luôn dùng prefix động (db.md §2). */
@@ -51,10 +44,12 @@ final class Hotel_Booking_Schema {
         $ratio = self::RATIO;
         $out = [];
 
-        // ---- Mirror Order (db.md §3): 26 field KiotViet + 2 PLUGIN EXTENSION ----
+        // ---- Mirror Order (db.md §3): 26 field KiotViet + 3 PLUGIN EXTENSION ----
+        // `customerName` chỉ phục vụ hiển thị, được xác minh từ GET /customer/{id}; không thuộc Order API.
         $out['hotel_orders'] = "CREATE TABLE " . self::table('hotel_orders') . " (
 uuid char(36) NOT NULL,
 customerId bigint unsigned NULL,
+customerName varchar(255) NULL,
 purchaseDate datetime NULL,
 code varchar(64) NULL,
 branchId bigint unsigned NULL,
@@ -84,6 +79,7 @@ syncedAt datetime NULL,
 PRIMARY KEY  (uuid),
 KEY code (code),
 KEY customerId (customerId),
+KEY customerName (customerName),
 KEY branchId (branchId),
 KEY status (status),
 KEY purchaseDate (purchaseDate),
@@ -165,7 +161,7 @@ KEY name (name),
 KEY isActive (isActive)
 ) {$charset};";
 
-        return $out + self::extension_statements($charset, $money) + self::site_statements($charset, $money, $ratio);
+        return $out + self::extension_statements($charset, $money);
     }
 
     /**
@@ -262,145 +258,6 @@ PRIMARY KEY  (id),
 KEY orderUuid (orderUuid),
 KEY ruleCode (ruleCode)
 ) {$charset};";
-
-        return $out;
-    }
-
-    /**
-     * Danh mục và booking của chính website (spec 2026-08-27 §4).
-     *
-     * Khác hẳn nhóm mirror phía trên: không column nào ở đây đến từ tài liệu KiotViet,
-     * nên đặt tên theo quy ước của plugin và được phép đổi khi nghiệp vụ đổi.
-     *
-     * @return array<string,string>
-     */
-    private static function site_statements(string $charset, string $money, string $ratio): array {
-        /*
-         * ENGINE=InnoDB được ép TƯỜNG MINH cho cả sáu bảng dưới đây, không phó mặc cho
-         * mặc định của máy chủ.
-         *
-         * Lý do: màn quản trị danh mục ghi nhiều dòng trong một transaction
-         * (START TRANSACTION / COMMIT / ROLLBACK) để giữ bất biến sortOrder là dãy 1..N
-         * liên tục — thủng hoặc trùng một số là hỏng luôn định nghĩa "ca liền kề" mà
-         * Hotel_Booking_Combo_Pricer và Hotel_Booking_Site_Booking_Service dựa vào.
-         *
-         * MyISAM KHÔNG báo lỗi khi gặp ba lệnh đó — nó nuốt im lặng rồi chẳng làm gì.
-         * Nghĩa là trên một máy chủ đặt default_storage_engine=MyISAM, transaction vẫn
-         * "chạy" nhưng ROLLBACK không hoàn lại gì cả: hỏng âm thầm, và tệ hơn không có
-         * transaction vì nó tạo cảm giác an toàn giả.
-         *
-         * Phải đặt NGAY BÂY GIỜ: dbDelta chỉ so cột và chỉ mục, nó KHÔNG bao giờ đổi
-         * storage engine của một bảng đã tồn tại. Sáu bảng này chưa từng được tạo ở đâu
-         * (nhánh master không có dòng hotel_site nào), nên đây là lần duy nhất đặt được.
-         *
-         * Mười một bảng gương KiotViet phía trên cố ý KHÔNG đụng tới: chúng đã tồn tại
-         * trên các bản cài thật, mà dbDelta không sửa engine của bảng có sẵn — thêm vào
-         * đó chỉ tạo ảo giác đã xử lý xong.
-         */
-        $out = [];
-
-        $out['hotel_site_branches'] = "CREATE TABLE " . self::table('hotel_site_branches') . " (
-id bigint unsigned NOT NULL AUTO_INCREMENT,
-name varchar(190) NOT NULL,
-slug varchar(190) NOT NULL,
-kiotvietBranchId bigint unsigned NULL,
-sortOrder int NOT NULL DEFAULT 0,
-active tinyint(1) NOT NULL DEFAULT 1,
-PRIMARY KEY  (id),
-UNIQUE KEY slug (slug),
-KEY sortOrder (sortOrder)
-) ENGINE=InnoDB {$charset};";
-
-        $out['hotel_site_rooms'] = "CREATE TABLE " . self::table('hotel_site_rooms') . " (
-id bigint unsigned NOT NULL AUTO_INCREMENT,
-branchId bigint unsigned NOT NULL,
-name varchar(190) NOT NULL,
-slug varchar(190) NOT NULL,
-kiotvietRoomClassId bigint unsigned NULL,
-accentColor varchar(32) NULL,
-sortOrder int NOT NULL DEFAULT 0,
-active tinyint(1) NOT NULL DEFAULT 1,
-PRIMARY KEY  (id),
-UNIQUE KEY branch_slug (branchId,slug),
-KEY branchId (branchId),
-KEY sortOrder (sortOrder)
-) ENGINE=InnoDB {$charset};";
-
-        // startMinute/endMinute là phút tính từ 00:00. Ca qua đêm có endMinute <= startMinute
-        // và crossesMidnight = 1, nên không phải phân tích chuỗi giờ lúc tính toán.
-        $out['hotel_site_slots'] = "CREATE TABLE " . self::table('hotel_site_slots') . " (
-id bigint unsigned NOT NULL AUTO_INCREMENT,
-roomId bigint unsigned NOT NULL,
-label varchar(190) NOT NULL,
-startMinute smallint unsigned NOT NULL,
-endMinute smallint unsigned NOT NULL,
-crossesMidnight tinyint(1) NOT NULL DEFAULT 0,
-isOvernight tinyint(1) NOT NULL DEFAULT 0,
-price {$money} NOT NULL,
-sortOrder int NOT NULL DEFAULT 0,
-active tinyint(1) NOT NULL DEFAULT 1,
-PRIMARY KEY  (id),
-KEY roomId (roomId),
-KEY room_order (roomId,sortOrder)
-) ENGINE=InnoDB {$charset};";
-
-        $out['hotel_site_combo_rules'] = "CREATE TABLE " . self::table('hotel_site_combo_rules') . " (
-id bigint unsigned NOT NULL AUTO_INCREMENT,
-scope varchar(16) NOT NULL,
-refId bigint unsigned NOT NULL DEFAULT 0,
-slotCount tinyint unsigned NOT NULL,
-discountPercent {$ratio} NOT NULL,
-PRIMARY KEY  (id),
-UNIQUE KEY scope_ref_count (scope,refId,slotCount)
-) ENGINE=InnoDB {$charset};";
-
-        $out['hotel_site_bookings'] = "CREATE TABLE " . self::table('hotel_site_bookings') . " (
-uuid char(36) NOT NULL,
-code varchar(32) NOT NULL,
-branchId bigint unsigned NOT NULL,
-customerName varchar(190) NOT NULL,
-phone varchar(32) NOT NULL,
-email varchar(190) NULL,
-note text NULL,
-adultQuantity smallint unsigned NOT NULL DEFAULT 1,
-childQuantity smallint unsigned NOT NULL DEFAULT 0,
-checkInTime datetime NOT NULL,
-checkOutTime datetime NOT NULL,
-subtotal {$money} NOT NULL,
-discount {$money} NOT NULL,
-total {$money} NOT NULL,
-status varchar(16) NOT NULL,
-linesSnapshot longtext NULL,
-kiotvietOrderUuid char(36) NULL,
-syncError text NULL,
-idempotencyKey varchar(64) NOT NULL,
-requestHash char(64) NOT NULL DEFAULT '',
-reconcileAttempts smallint unsigned NOT NULL DEFAULT 0,
-createdAt datetime NOT NULL,
-updatedAt datetime NOT NULL,
-PRIMARY KEY  (uuid),
-UNIQUE KEY code (code),
-UNIQUE KEY idempotencyKey (idempotencyKey),
-KEY status (status),
-KEY branchId (branchId),
-KEY checkInTime (checkInTime),
-KEY phone (phone)
-) ENGINE=InnoDB {$charset};";
-
-        // UNIQUE (roomId, slotId, slotDate) là cơ chế chống đặt trùng DUY NHẤT.
-        // Không có khoá ứng dụng nào ở tầng PHP; hai request đồng thời do MySQL phân xử.
-        $out['hotel_site_booking_slots'] = "CREATE TABLE " . self::table('hotel_site_booking_slots') . " (
-id bigint unsigned NOT NULL AUTO_INCREMENT,
-bookingUuid char(36) NOT NULL,
-roomId bigint unsigned NOT NULL,
-slotId bigint unsigned NOT NULL,
-slotDate date NOT NULL,
-price {$money} NOT NULL,
-PRIMARY KEY  (id),
-UNIQUE KEY room_slot_date (roomId,slotId,slotDate),
-KEY bookingUuid (bookingUuid),
-KEY slotDate (slotDate)
-) ENGINE=InnoDB {$charset};";
 
         return $out;
     }

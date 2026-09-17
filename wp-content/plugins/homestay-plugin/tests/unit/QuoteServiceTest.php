@@ -142,7 +142,7 @@ final class QuoteServiceTest extends TestCase {
         $public = $this->service($catalog)->quote($this->request())->to_public_array();
 
         self::assertSame(
-            ['roomSubtotal', 'addonSubtotal', 'promotionDiscount', 'total', 'lines', 'expiresAt'],
+            ['roomSubtotal', 'addonSubtotal', 'promotionDiscount', 'total', 'lines', 'promotion', 'expiresAt'],
             array_keys($public)
         );
         self::assertStringNotContainsString('internalSecret', (string) json_encode($public));

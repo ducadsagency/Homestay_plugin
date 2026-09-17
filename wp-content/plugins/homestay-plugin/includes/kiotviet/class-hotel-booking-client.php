@@ -30,7 +30,7 @@ final class Hotel_Booking_Client {
      * Endpoint có tham số id trên đường dẫn. Chỉ chấp nhận id là số nguyên để không thể
      * chèn đường dẫn tuỳ ý qua biến.
      */
-    private const ALLOWED_ID_PATHS = ['pricebook', 'room-class', 'order'];
+    private const ALLOWED_ID_PATHS = ['customer', 'pricebook', 'room-class', 'order'];
 
     private const TIMEOUT = 15;
     private const MAX_RETRIES = 2;

@@ -29,7 +29,7 @@ Xem bảng 7 cột đầy đủ ở `kiotviet-field-mapping.md`. Tóm tắt:
 
 | Table | Column từ tài liệu | Column PLUGIN EXTENSION |
 | --- | --- | --- |
-| `hotel_orders` | 26 | `rawPayload`, `syncedAt` |
+| `hotel_orders` | 26 | `customerName`, `rawPayload`, `syncedAt` |
 | `hotel_order_details` | 25 | `rawPayload`, `syncedAt` |
 | `hotel_order_attachments` | 4 | `orderUuid`, `rawPayload` |
 | `hotel_sale_channels` | 6 | `rawPayload`, `syncedAt` |
@@ -37,12 +37,13 @@ Xem bảng 7 cột đầy đủ ở `kiotviet-field-mapping.md`. Tóm tắt:
 
 ## 4. Field nào là PLUGIN EXTENSION
 
-Trong bảng mirror có đúng 8 column do plugin thêm:
+Trong bảng mirror có đúng 9 column do plugin thêm:
 
 | Column | Ở bảng | Lý do |
 | --- | --- | --- |
 | `rawPayload` | orders, order_details, order_attachments, sale_channels | Giữ nguyên JSON gốc để không mất field mới khi KiotViet bổ sung, và để đối soát khi debug |
 | `syncedAt` | orders, order_details, sale_channels | Thời điểm plugin ghi mirror, phục vụ vận hành |
+| `customerName` | orders | Tên hiển thị được xác minh từ Customer API theo `customerId`; không lưu thêm số điện thoại, email hay địa chỉ |
 | `orderUuid` | order_attachments | `db.md §13` yêu cầu ghi rõ đây là PLUGIN EXTENSION vì object attachment trong tài liệu không có field này |
 
 Không có column nào trong nhóm trên được tuyên bố là field của KiotViet.
@@ -84,7 +85,7 @@ riêng được bật rõ ràng — không có nút UI nào bật cờ đó.
 
 | Table | Index |
 | --- | --- |
-| `hotel_orders` | PRIMARY `uuid`; KEY `code`, `customerId`, `branchId`, `status`, `purchaseDate`, `createdDate`, `saleChannelId` |
+| `hotel_orders` | PRIMARY `uuid`; KEY `code`, `customerId`, `customerName`, `branchId`, `status`, `purchaseDate`, `createdDate`, `saleChannelId` |
 | `hotel_order_details` | PRIMARY `uuid`; KEY `id`, `orderId`, `orderUuid`, `productId`, `productType`, `counterType`, `branchId`, `parentUuid`, `extraFeeId`, `checkInTime`, `checkOutTime`; KEY `overlap` (`roomId`,`status`,`checkInTime`,`checkOutTime`) |
 | `hotel_order_attachments` | PRIMARY `id`; KEY `orderUuid` |
 | `hotel_sale_channels` | PRIMARY `id`; KEY `name`, `isActive` |
@@ -124,7 +125,7 @@ KẾT QUẢ: ĐẠT — KiotViet rename count = 0
 | Câu hỏi bắt buộc của db.md §31 | Trả lời |
 | --- | --- |
 | Có bao nhiêu field lấy trực tiếp từ tài liệu? | **61** (Order 26, Order Detail 25, Sale Channel 6, Attachment 4) |
-| Có bao nhiêu field plugin tự bổ sung? | **49** — 8 trong bảng mirror (đã đánh dấu PLUGIN EXTENSION) và 41 trong 7 bảng extension thuần |
+| Có bao nhiêu field plugin tự bổ sung? | **50** — 9 trong bảng mirror (đã đánh dấu PLUGIN EXTENSION) và 41 trong 7 bảng extension thuần |
 | Có field nào bị rename không? | **Không. Rename count = 0.** |
 
 Capitalization đã giữ nguyên: `Description` (chữ D hoa, db.md §14/§29) và toàn bộ camelCase

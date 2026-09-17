@@ -1,25 +1,15 @@
 <?php
 /**
- * Trang danh sách đặt phòng trong wp-admin.
+ * Read-only booking monitoring pages in wp-admin.
  *
- * Đọc từ CỘT MIRROR đã đồng bộ, không gọi thẳng KiotViet — mở trang quản trị không được
- * phép làm chậm hay tiêu quota API. Muốn dữ liệu mới thì bấm đồng bộ ở trang Vận hành.
- *
- * KHÔNG có thao tác sửa hay huỷ booking: xem docs/phases/README.md.
+ * All list, detail, and CSV data comes from the local mirror. Synchronization
+ * belongs to the separate Operations page and must never run from this page.
  */
 defined('ABSPATH') || exit;
 
 final class Hotel_Booking_Bookings_Page {
-    public const ACTION_RESYNC = 'hotel_booking_resync_order';
-    public const ACTION_SITE_RECONCILE = 'hotel_booking_site_reconcile';
+    public const ACTION_EXPORT = 'hotel_booking_export_bookings';
     private const PER_PAGE = 20;
-
-    /**
-     * Số đơn website hiện tối đa. Chưa phân trang: danh sách này để trực người mới đặt
-     * trong ngày, không phải để tra cứu lịch sử. recent() tự kẹp trần ở 200 nên đổi số
-     * này lên cao hơn 200 cũng không có tác dụng.
-     */
-    private const SITE_LIMIT = 50;
 
     private static ?self $instance = null;
 
@@ -28,15 +18,13 @@ final class Hotel_Booking_Bookings_Page {
     }
 
     public function register(): void {
-        add_action('admin_post_' . self::ACTION_RESYNC, [$this, 'handle_resync']);
-        add_action('admin_post_' . self::ACTION_SITE_RECONCILE, [$this, 'handle_site_reconcile']);
+        add_action('admin_post_' . self::ACTION_EXPORT, [$this, 'handle_export']);
     }
 
     public function render(): void {
-        if (!current_user_can(Hotel_Booking_Admin::CAPABILITY)) {
-            wp_die(esc_html__('Bạn không có quyền xem trang này.', 'homestay-plugin'), 403);
-        }
-        $uuid = isset($_GET['booking']) ? sanitize_text_field((string) $_GET['booking']) : '';
+        self::require_view_capability();
+
+        $uuid = self::request_text($_GET, 'booking');
         if ($uuid !== '') {
             $this->render_detail($uuid);
             return;
@@ -44,61 +32,56 @@ final class Hotel_Booking_Bookings_Page {
         $this->render_list();
     }
 
-    /**
-     * Đồng bộ lại một đặt phòng theo yêu cầu của người vận hành.
-     *
-     * Chạy đồng bộ ngay thay vì đẩy vào hàng đợi: người bấm nút đang cần biết kết quả,
-     * đẩy vào hàng đợi thì họ phải tự đoán khi nào xong. Đây là thao tác thủ công có
-     * kiểm soát nên không gây áp lực lên quota API.
-     */
-    public function handle_resync(): void {
-        if (!current_user_can(Hotel_Booking_Admin::CAPABILITY)) {
-            wp_die(esc_html__('Bạn không có quyền thực hiện thao tác này.', 'homestay-plugin'), 403);
+    public function handle_export(): void {
+        if (!Hotel_Booking_Admin_Capabilities::can_export()) {
+            wp_die(esc_html__('Bạn không có quyền xuất danh sách đặt phòng.', 'homestay-plugin'), 403);
         }
-        check_admin_referer(self::ACTION_RESYNC);
+        check_admin_referer(self::ACTION_EXPORT);
 
-        $uuid = isset($_POST['uuid']) ? sanitize_text_field((string) $_POST['uuid']) : '';
-        if (!self::is_uuid($uuid)) {
-            wp_die(esc_html__('Mã đặt phòng không hợp lệ.', 'homestay-plugin'), 400);
+        $filters = self::filters($_POST);
+        $repository = Hotel_Booking_Order_Repository::make();
+        $rows = $repository->stream_admin($filters, 250);
+        $first = null;
+        foreach ($rows as $first) {
+            break;
         }
-        $ok = Hotel_Booking_Order_Sync::create()->sync_order($uuid);
 
-        wp_safe_redirect(Hotel_Booking_Admin::url(Hotel_Booking_Admin::PAGE, [
-            'booking' => $uuid,
-            'hb_resynced' => $ok ? '1' : '0',
-        ]));
-        exit;
-    }
-
-    /**
-     * Đối soát ngay một đơn website `unknown` theo yêu cầu của người vận hành.
-     *
-     * Chạy đồng bộ ngay (không xếp hàng) cùng lý do với handle_resync(): người bấm nút
-     * đang cần biết kết quả. force=true vì đây là người thật quyết định — trần số lần dò
-     * MAX_ATTEMPTS chỉ dành cho máy, không phải để chặn người vận hành.
-     */
-    public function handle_site_reconcile(): void {
-        if (!current_user_can(Hotel_Booking_Admin::CAPABILITY)) {
-            wp_die(esc_html__('Bạn không có quyền thực hiện thao tác này.', 'homestay-plugin'), 403);
+        if (!is_array($first)) {
+            wp_safe_redirect(self::list_url($filters, ['hb_export_empty' => '1']));
+            exit;
         }
-        check_admin_referer(self::ACTION_SITE_RECONCILE);
 
-        $uuid = isset($_POST['uuid']) ? sanitize_text_field((string) $_POST['uuid']) : '';
-        if (!self::is_uuid($uuid)) {
-            wp_die(esc_html__('Mã đơn không hợp lệ.', 'homestay-plugin'), 400);
+        $channels = self::channel_names();
+        nocache_headers();
+        header('Content-Type: text/csv; charset=utf-8');
+        header('Content-Disposition: attachment; filename=hotel-bookings.csv');
+
+        $output = fopen('php://output', 'w');
+        if ($output === false) {
+            wp_die(esc_html__('Không thể tạo tệp xuất.', 'homestay-plugin'), 500);
         }
-        $concluded = Hotel_Booking_Site_Booking_Reconciler::create()->reconcile($uuid, true);
-
-        wp_safe_redirect(Hotel_Booking_Admin::url(Hotel_Booking_Admin::PAGE, [
-            'hb_site_reconciled' => $concluded ? '1' : '0',
-        ]));
+        echo "\xEF\xBB\xBF";
+        fputcsv($output, array_values(self::export_columns()));
+        fputcsv($output, self::export_values($first, $channels));
+        $rows->next();
+        while ($rows->valid()) {
+            $row = $rows->current();
+            if (is_array($row)) {
+                fputcsv($output, self::export_values($row, $channels));
+            }
+            $rows->next();
+        }
+        fclose($output);
         exit;
     }
 
     private function render_detail(string $uuid): void {
+        self::require_view_capability();
         if (!self::is_uuid($uuid)) {
             wp_die(esc_html__('Mã đặt phòng không hợp lệ.', 'homestay-plugin'), 400);
         }
+
+        $filters = self::filters($_GET);
         $order = Hotel_Booking_Order_Repository::make()->find($uuid);
         $context = [
             'uuid' => $uuid,
@@ -109,80 +92,225 @@ final class Hotel_Booking_Bookings_Page {
             'detailStatusLabels' => self::detail_status_labels(),
             'productTypeLabels' => self::product_type_labels(),
             'counterTypeLabels' => self::counter_type_labels(),
-            'resyncAction' => self::ACTION_RESYNC,
+            'listUrlArgs' => self::list_url_args($filters),
         ];
         require HOTEL_BOOKING_DIR . 'admin/views/booking-detail.php';
     }
 
     private function render_list(): void {
-        $filters = self::filters();
-        $page = max(1, (int) ($_GET['paged'] ?? 1));
+        self::require_view_capability();
+        $filters = self::filters($_GET);
         $repository = Hotel_Booking_Order_Repository::make();
+        $page = $filters['page'];
+        $total = $repository->count_admin($filters);
+        $rows = $repository->search_admin($filters, self::PER_PAGE, ($page - 1) * self::PER_PAGE);
+        $stayTimes = $repository->stay_times(array_column($rows, 'uuid'));
+        $channelNames = self::channel_names();
+        $listRows = array_map(static function (array $row) use ($stayTimes, $channelNames): array {
+            $row = array_merge($row, $stayTimes[(string) ($row['uuid'] ?? '')] ?? []);
+            $row['saleChannelName'] = isset($row['saleChannelId']) && is_numeric($row['saleChannelId'])
+                ? ($channelNames[(int) $row['saleChannelId']] ?? '')
+                : '';
+            return Hotel_Booking_Order_Dto::summary($row);
+        }, $rows);
 
-        $total = $repository->count($filters);
-        $rows = $repository->search($filters, self::PER_PAGE, ($page - 1) * self::PER_PAGE);
+        $expandedUuid = self::request_text($_GET, 'expanded');
+        $expandedUuid = self::is_uuid($expandedUuid) && in_array($expandedUuid, array_column($rows, 'uuid'), true)
+            ? $expandedUuid
+            : '';
+        $expandedTab = sanitize_key(self::request_text($_GET, 'tab')) ?: 'overview';
+        $expandedTab = in_array($expandedTab, ['overview', 'usage', 'payments'], true) ? $expandedTab : 'overview';
+        $expandedOrder = $expandedUuid === '' ? null : $repository->find($expandedUuid);
+        $expandedBooking = is_array($expandedOrder)
+            ? Hotel_Booking_Order_Dto::detail($expandedOrder, Hotel_Booking_Addon_Repository::make()->for_order($expandedUuid))
+            : null;
 
         $context = [
-            'rows' => array_map([Hotel_Booking_Order_Dto::class, 'summary'], $rows),
+            'rows' => $listRows,
             'total' => $total,
             'page' => $page,
             'perPage' => self::PER_PAGE,
             'totalPages' => (int) ceil($total / self::PER_PAGE),
             'filters' => $filters,
+            'branchOptions' => array_map(static fn(int $id): array => [
+                'id' => $id,
+                'label' => sprintf(__('Chi nhánh #%d', 'homestay-plugin'), $id),
+            ], $repository->admin_branch_ids()),
+            'channelOptions' => self::channel_options($channelNames),
             'statusCounts' => $repository->count_by_status(),
             'statusLabels' => self::status_labels(),
+            'productTypeLabels' => self::product_type_labels(),
             'hasAnyData' => $total > 0 || self::has_filters($filters),
+            'expandedUuid' => $expandedUuid,
+            'expandedTab' => $expandedTab,
+            'expandedBooking' => $expandedBooking,
+            'listUrlArgs' => self::list_url_args($filters),
+            'orderSyncState' => self::order_sync_state(),
+            'canExport' => Hotel_Booking_Admin_Capabilities::can_export(),
+            'canManage' => current_user_can(Hotel_Booking_Admin::CAPABILITY),
         ];
-
-        /*
-         * Đơn đặt từ website nằm ở nhóm bảng hotel_site_* — nguồn sự thật của web, tách
-         * hẳn khỏi bảng gương KiotViet phía trên. Hai danh sách cố ý dùng hai bộ lọc và
-         * hai tham số query riêng (siteStatus vs filters) để lọc bên này không âm thầm
-         * đổi bên kia.
-         */
-        $siteStatus = isset($_GET['siteStatus']) ? sanitize_key(wp_unslash($_GET['siteStatus'])) : '';
-        $context['siteStatus'] = $siteStatus;
-        $context['siteStatuses'] = self::site_status_labels();
-        $context['siteBookings'] = Hotel_Booking_Site_Booking_Repository::make()->recent([
-            'status' => $siteStatus,
-            'limit' => self::SITE_LIMIT,
-        ]);
-        $context['siteLimit'] = self::SITE_LIMIT;
-        $context['bookingsUrl'] = Hotel_Booking_Admin::url(Hotel_Booking_Admin::PAGE);
-        $context['siteReconcileAction'] = self::ACTION_SITE_RECONCILE;
-
         require HOTEL_BOOKING_DIR . 'admin/views/bookings-list.php';
     }
 
     /**
-     * Bộ lọc lấy từ query string, đã làm sạch.
-     *
+     * @param array<string,mixed> $request
      * @return array<string,mixed>
      */
-    public static function filters(): array {
-        $status = isset($_GET['status']) ? (int) $_GET['status'] : 0;
-        $from = isset($_GET['createdFrom']) ? sanitize_text_field((string) $_GET['createdFrom']) : '';
-        $to = isset($_GET['createdTo']) ? sanitize_text_field((string) $_GET['createdTo']) : '';
+    public static function filters(array $request): array {
+        $safeRequest = self::safe_request($request);
+        $safeRequest['page'] = $safeRequest['paged'] ?? 1;
+        $safeRequest['perPage'] = self::PER_PAGE;
+        return Hotel_Booking_Admin_Booking_Query::from_request($safeRequest, Hotel_Booking_DateTime::now());
+    }
 
+    /** @return array<string,string> */
+    public static function export_columns(): array {
         return [
-            'branchId' => isset($_GET['branchId']) ? absint($_GET['branchId']) : 0,
-            'status' => in_array($status, [1, 2, 3, 4], true) ? $status : null,
-            // Ô ngày của trình duyệt trả về dạng Y-m-d; ghép thêm giờ để bao trọn cả ngày.
-            'createdFrom' => $from !== '' ? Hotel_Booking_DateTime::for_storage($from . ' 00:00:00') : null,
-            'createdTo' => $to !== '' ? Hotel_Booking_DateTime::for_storage($to . ' 23:59:59') : null,
-            'search' => isset($_GET['s']) ? sanitize_text_field((string) $_GET['s']) : '',
-            'rawFrom' => $from,
-            'rawTo' => $to,
+            'code' => 'Mã đặt phòng',
+            'createdDate' => 'Thời gian đặt',
+            'customerName' => 'Khách hàng',
+            'status' => 'Trạng thái',
+            'saleChannelName' => 'Kênh bán',
+            'checkInTime' => 'Thời gian nhận',
+            'checkOutTime' => 'Thời gian trả',
+            'total' => 'Tổng tiền',
+            'isCompletedPayment' => 'Đã thanh toán',
         ];
+    }
+
+    /** @param array<string,mixed> $filters @return array<string,string|int> */
+    private static function list_url_args(array $filters): array {
+        $args = [];
+        if (($filters['page'] ?? 1) > 1) {
+            $args['paged'] = (int) $filters['page'];
+        }
+        foreach (['branchId', 'status', 'saleChannelId', 'payment', 'createdPreset', 'orderby', 'order'] as $key) {
+            $value = $filters[$key] ?? null;
+            if ($value !== null && $value !== '' && $value !== 'all') {
+                $args[$key] = is_int($value) ? $value : (string) $value;
+            }
+        }
+        if (($filters['search'] ?? '') !== '') {
+            $args['s'] = (string) $filters['search'];
+        }
+        if (($filters['createdPreset'] ?? '') === 'custom') {
+            foreach (['createdFrom', 'createdTo'] as $key) {
+                if (!empty($filters[$key])) {
+                    $args[$key] = substr((string) $filters[$key], 0, 10);
+                }
+            }
+        }
+        foreach (['checkInFrom', 'checkInTo', 'checkOutFrom', 'checkOutTo'] as $key) {
+            if (!empty($filters[$key])) {
+                $args[$key] = substr((string) $filters[$key], 0, 10);
+            }
+        }
+        return $args;
+    }
+
+    /** @param array<string,mixed> $filters @param array<string,string> $extra */
+    private static function list_url(array $filters, array $extra = []): string {
+        return Hotel_Booking_Admin::url(Hotel_Booking_Admin::PAGE, array_merge(self::list_url_args($filters), $extra));
     }
 
     /** @param array<string,mixed> $filters */
     private static function has_filters(array $filters): bool {
-        return !empty($filters['branchId'])
-            || $filters['status'] !== null
-            || !empty($filters['createdFrom'])
-            || !empty($filters['createdTo'])
-            || $filters['search'] !== '';
+        foreach (['branchId', 'status', 'saleChannelId', 'payment', 'search', 'createdFrom', 'createdTo', 'checkInFrom', 'checkInTo', 'checkOutFrom', 'checkOutTo'] as $key) {
+            if (!empty($filters[$key])) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** @return array<int,string> */
+    private static function channel_names(): array {
+        $names = [];
+        foreach (Hotel_Booking_Sale_Channel_Repository::make()->all() as $channel) {
+            if (is_numeric($channel['id'] ?? null) && is_string($channel['name'] ?? null)) {
+                $names[(int) $channel['id']] = $channel['name'];
+            }
+        }
+        return $names;
+    }
+
+    /** @param array<int,string> $channelNames @return array<int,array{id:int,label:string}> */
+    private static function channel_options(array $channelNames): array {
+        $options = [];
+        foreach ($channelNames as $id => $name) {
+            $options[] = ['id' => $id, 'label' => $name !== '' ? $name : sprintf(__('Kênh #%d', 'homestay-plugin'), $id)];
+        }
+        return $options;
+    }
+
+    /** @return array{at:?string,error:?string} */
+    private static function order_sync_state(): array {
+        foreach (Hotel_Booking_Sync_State_Repository::make()->all() as $state) {
+            if (($state['resource'] ?? null) === 'order_list') {
+                return [
+                    'at' => is_string($state['lastSyncedAt'] ?? null) ? $state['lastSyncedAt'] : null,
+                    'error' => is_string($state['lastError'] ?? null) && $state['lastError'] !== '' ? $state['lastError'] : null,
+                ];
+            }
+        }
+        return ['at' => null, 'error' => null];
+    }
+
+    /**
+     * @param array<string,mixed> $row
+     * @param array<int,string> $channels
+     * @return array<int,string>
+     */
+    private static function export_values(array $row, array $channels): array {
+        $row['saleChannelName'] = isset($row['saleChannelId']) && is_numeric($row['saleChannelId'])
+            ? ($channels[(int) $row['saleChannelId']] ?? '')
+            : '';
+        $summary = Hotel_Booking_Order_Dto::summary($row);
+        $status = (int) ($summary['status'] ?? 0);
+        $channel = (string) ($summary['saleChannelName'] ?? '');
+        if ($channel === '' && $summary['saleChannelId'] !== null) {
+            $channel = sprintf(__('Kênh #%d', 'homestay-plugin'), $summary['saleChannelId']);
+        }
+        return array_map(static fn(mixed $value): string => self::csv_cell($value), [
+            (string) ($summary['code'] ?? ''),
+            (string) ($summary['createdDate'] ?? ''),
+            (string) ($summary['customerName'] ?? ''),
+            self::status_labels()[$status] ?? __('Không rõ', 'homestay-plugin'),
+            $channel,
+            (string) ($summary['checkInTime'] ?? ''),
+            (string) ($summary['checkOutTime'] ?? ''),
+            (string) ($summary['pricing']['total'] ?? 0),
+            !empty($row['isCompletedPayment']) ? __('Đã thanh toán', 'homestay-plugin') : __('Chưa thanh toán', 'homestay-plugin'),
+        ]);
+    }
+
+    private static function csv_cell(mixed $value): string {
+        $value = is_scalar($value) || $value instanceof Stringable ? (string) $value : '';
+        $trimmed = ltrim($value);
+        return $trimmed !== '' && in_array($trimmed[0], ['=', '+', '-', '@'], true) ? "'" . $value : $value;
+    }
+
+    /** @param array<string,mixed> $request @return array<string,scalar> */
+    private static function safe_request(array $request): array {
+        $safe = [];
+        foreach ($request as $key => $value) {
+            if (is_string($key) && is_scalar($value)) {
+                $safe[$key] = function_exists('wp_unslash') ? wp_unslash($value) : stripslashes((string) $value);
+            }
+        }
+        return $safe;
+    }
+
+    /** @param array<string,mixed> $request */
+    private static function request_text(array $request, string $key): string {
+        $value = self::safe_request($request)[$key] ?? '';
+        return is_scalar($value) ? sanitize_text_field((string) $value) : '';
+    }
+
+    private static function require_view_capability(): void {
+        if (!Hotel_Booking_Admin_Capabilities::can_view()) {
+            wp_die(esc_html__('Bạn không có quyền xem trang này.', 'homestay-plugin'), 403);
+        }
     }
 
     /** @return array<int,string> */
@@ -195,7 +323,7 @@ final class Hotel_Booking_Bookings_Page {
         ];
     }
 
-    /** Nhãn trạng thái chi tiết đặt phòng (db.md §8). */
+    /** @return array<int,string> */
     public static function detail_status_labels(): array {
         return [
             1 => __('Đã đặt', 'homestay-plugin'),
@@ -206,7 +334,7 @@ final class Hotel_Booking_Bookings_Page {
         ];
     }
 
-    /** productType — db.md §9. */
+    /** @return array<int,string> */
     public static function product_type_labels(): array {
         return [
             2 => __('Hàng hóa', 'homestay-plugin'),
@@ -216,7 +344,7 @@ final class Hotel_Booking_Bookings_Page {
         ];
     }
 
-    /** counterType — db.md §10. Giá trị 4 chỉ xuất hiện ở dữ liệu đã mirror. */
+    /** @return array<int,string> */
     public static function counter_type_labels(): array {
         return [
             1 => __('Giờ', 'homestay-plugin'),
@@ -235,60 +363,5 @@ final class Hotel_Booking_Bookings_Page {
 
     public static function money(float $amount): string {
         return number_format_i18n($amount, 0) . ' ₫';
-    }
-
-    /**
-     * Nhãn trạng thái đơn website. Khoá rỗng là "tất cả" của bộ lọc, KHÔNG phải một
-     * trạng thái thật — nên tra nhãn cho một đơn phải dùng site_status_label(), đừng
-     * tra thẳng vào mảng này (đơn có status rỗng sẽ hiện nhầm thành "Tất cả").
-     *
-     * @return array<string,string>
-     */
-    public static function site_status_labels(): array {
-        return [
-            '' => __('Tất cả', 'homestay-plugin'),
-            Hotel_Booking_Site_Booking_Repository::STATUS_CONFIRMED => __('Đã xác nhận', 'homestay-plugin'),
-            Hotel_Booking_Site_Booking_Repository::STATUS_UNKNOWN => __('Chờ đối soát', 'homestay-plugin'),
-            Hotel_Booking_Site_Booking_Repository::STATUS_FAILED => __('Hỏng', 'homestay-plugin'),
-            Hotel_Booking_Site_Booking_Repository::STATUS_PENDING => __('Đang xử lý', 'homestay-plugin'),
-        ];
-    }
-
-    /** Nhãn của MỘT đơn. Chuỗi rỗng không tra được, trả về nguyên trạng thái thô. */
-    public static function site_status_label(string $status): string {
-        if ($status === '') {
-            return $status;
-        }
-        return self::site_status_labels()[$status] ?? $status;
-    }
-
-    /**
-     * Định dạng mốc giờ của đơn website.
-     *
-     * CẨN THẬN: checkInTime trong hotel_site_bookings là GIỜ TƯỜNG THUẬT CỦA WEB
-     * (wp_timezone()), không phải UTC — xem bình luận tại
-     * Hotel_Booking_Site_Booking_Service::booking_row(). Nên không được cho nó đi qua bất
-     * cứ thứ gì coi chuỗi này là UTC.
-     *
-     * ĐÍNH CHÍNH bản viết trước của chính bình luận này, vì nó nêu sai thủ phạm:
-     * mysql2date() KHÔNG giả định UTC — nó parse bằng đúng wp_timezone()
-     * (wp-includes/functions.php:40-41) nên gọi thẳng mysql2date() vào cột này sẽ ra kết
-     * quả ĐÚNG. wp_date() cũng không cộng lệch: nó chỉ nhận Unix timestamp và trả về
-     * false nếu đưa vào một chuỗi (dòng 247-249).
-     *
-     * Nguy hiểm thật nằm chỗ khác: WordPress ép date_default_timezone_set('UTC') toàn cục
-     * (wp-settings.php:73), nên strtotime() hay new DateTime() KHÔNG kèm múi giờ sẽ hiểu
-     * chuỗi này là UTC và lệch đúng một lần offset.
-     *
-     * Hàm dưới đây nêu múi giờ tường minh nên miễn nhiễm, chỉ đổi CÁCH VIẾT chứ không đổi
-     * thời điểm; giữ nó thay cho mysql2date() vì nó trả nguyên giá trị thô khi parse hỏng,
-     * còn mysql2date() trả false và sẽ in ra ô trống.
-     */
-    public static function site_time(string $value): string {
-        $parsed = DateTimeImmutable::createFromFormat('Y-m-d H:i:s', $value, wp_timezone());
-        if (!$parsed instanceof DateTimeImmutable) {
-            return $value;
-        }
-        return wp_date(get_option('date_format') . ' ' . get_option('time_format'), $parsed->getTimestamp());
     }
 }

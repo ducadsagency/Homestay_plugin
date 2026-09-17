@@ -31,14 +31,6 @@ $tables = [
     'hotel_sync_state',
     'hotel_booking_addons',
     'hotel_plugin_order_discounts',
-    // Nhóm hotel_site_*: dữ liệu CỦA WEBSITE (nguồn sự thật của luồng đặt phòng mới).
-    // Cờ delete_data đã bật nghĩa là chủ site chấp nhận mất cả dữ liệu này.
-    'hotel_site_branches',
-    'hotel_site_rooms',
-    'hotel_site_slots',
-    'hotel_site_combo_rules',
-    'hotel_site_bookings',
-    'hotel_site_booking_slots',
 ];
 foreach ($tables as $suffix) {
     $table = $wpdb->prefix . $suffix;
@@ -54,16 +46,7 @@ foreach ([
     'hotel_booking_promotion_rules',
     'hotel_booking_last_error',
     'hotel_booking_cache_epoch',
-    'hotel_booking_site_seeded',
     'hotel_booking_delete_data_on_uninstall',
 ] as $option) {
     delete_option($option);
 }
-
-// Bộ đếm rate limit (hb_rl_<md5>_<cửa sổ>) tên sinh động nên không liệt kê được từng cái.
-// Bình thường chúng tự dọn theo cửa sổ; ở đây quét nốt phần còn treo của cửa sổ hiện tại.
-$wpdb->query($wpdb->prepare(
-    "DELETE FROM `{$wpdb->options}` WHERE option_name LIKE %s",
-    $wpdb->esc_like('hb_rl_') . '%'
-));
-delete_transient('hotel_booking_migration_lock');

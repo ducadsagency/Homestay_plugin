@@ -15,6 +15,7 @@ final class Hotel_Booking_Quote_Result {
      * @param array<int,array{id:int,quantity:int,price:string,note:string,version:int}> $verifiedRoomClasses
      * @param array<int,array{productId:int,quantity:int,unitPrice:string,lineTotal:string}> $addonLines
      * @param array<int,array<string,mixed>> $appliedPromotions
+     * @param array{ruleId:string,percent:int,minimumConsecutiveSlots:int,minimumRooms:int,discount:float}|null $promotion
      */
     public function __construct(
         private readonly Hotel_Booking_Money $roomSubtotal,
@@ -24,7 +25,8 @@ final class Hotel_Booking_Quote_Result {
         private readonly array $verifiedRoomClasses,
         private readonly array $addonLines,
         private readonly array $appliedPromotions,
-        private readonly int $ttlSeconds
+        private readonly int $ttlSeconds,
+        private readonly ?array $promotion = null
     ) {}
 
     public function total(): Hotel_Booking_Money {
@@ -58,6 +60,11 @@ final class Hotel_Booking_Quote_Result {
         return $this->appliedPromotions;
     }
 
+    /** @return array{ruleId:string,percent:int,minimumConsecutiveSlots:int,minimumRooms:int,discount:float}|null */
+    public function promotion(): ?array {
+        return $this->promotion;
+    }
+
     /**
      * Response công khai. document.md §5 gọi trường này là `lines` (số ít dạng gộp),
      * không phải roomLines/addonLines.
@@ -71,6 +78,7 @@ final class Hotel_Booking_Quote_Result {
             'promotionDiscount' => $this->promotionDiscount->to_number(),
             'total' => $this->total()->to_number(),
             'lines' => $this->lines,
+            'promotion' => $this->promotion,
             'expiresAt' => gmdate('c', time() + $this->ttlSeconds),
         ];
     }

@@ -14,12 +14,14 @@ final class Hotel_Booking_Booking_Request {
      * @param array<string,mixed> $guest
      * @param array<int,array{productId:int,quantity:int}> $addons
      * @param array{method:string,amount:Hotel_Booking_Money}|null $payment
+     * @param array<int,array{roomClassId:int,slots:array<int,array{checkInTime:DateTimeImmutable,checkOutTime:DateTimeImmutable}>}>|null $slotSelection
      */
     private function __construct(
         private readonly Hotel_Booking_Cart $cart,
         private readonly array $guest,
         private readonly array $addons,
-        private readonly ?array $payment
+        private readonly ?array $payment,
+        private readonly ?array $slotSelection
     ) {}
 
     /**
@@ -82,7 +84,8 @@ final class Hotel_Booking_Booking_Request {
                 'note' => trim((string) ($input['note'] ?? '')),
             ],
             self::parse_addons($input['addonItems'] ?? []),
-            self::parse_payment($input['payment'] ?? null)
+            self::parse_payment($input['payment'] ?? null),
+            self::parse_slot_selection($input, $cart->room_classes())
         );
     }
 
@@ -103,6 +106,72 @@ final class Hotel_Booking_Booking_Request {
     /** @return array{method:string,amount:Hotel_Booking_Money}|null */
     public function payment(): ?array {
         return $this->payment;
+    }
+
+    /**
+     * @return array<int,array{roomClassId:int,slots:array<int,array{checkInTime:DateTimeImmutable,checkOutTime:DateTimeImmutable}>}>|null
+     */
+    public function slot_selection(): ?array {
+        return $this->slotSelection;
+    }
+
+    /**
+     * Parse selection ở biên HTTP. Chỉ nhận ID và timestamp; mọi price/percent/count
+     * do client tự khai đều không đi vào domain pricing.
+     *
+     * @param array<string,mixed> $input
+     * @param array<int,array{id:int,quantity:int,note:string}> $roomClasses
+     * @return array<int,array{roomClassId:int,slots:array<int,array{checkInTime:DateTimeImmutable,checkOutTime:DateTimeImmutable}>}>|null
+     */
+    private static function parse_slot_selection(array $input, array $roomClasses): ?array {
+        if (!array_key_exists('slotSelection', $input)) {
+            return null;
+        }
+
+        $selection = $input['slotSelection'];
+        if (!is_array($selection) || $selection === [] || count($selection) > 50) {
+            throw new InvalidArgumentException('slotSelection không hợp lệ.');
+        }
+
+        $cartIds = array_column($roomClasses, 'id');
+        $seen = [];
+        $result = [];
+        foreach ($selection as $roomSelection) {
+            if (!is_array($roomSelection)) {
+                throw new InvalidArgumentException('Room selection không hợp lệ.');
+            }
+            $roomClassId = self::positive_int($roomSelection['roomClassId'] ?? null, 'slotSelection.roomClassId');
+            if (!in_array($roomClassId, $cartIds, true) || isset($seen[$roomClassId])) {
+                throw new InvalidArgumentException('slotSelection không khớp các hạng phòng trong cart.');
+            }
+
+            $slots = $roomSelection['slots'] ?? null;
+            if (!is_array($slots) || $slots === [] || count($slots) > 100) {
+                throw new InvalidArgumentException('slotSelection.slots không hợp lệ.');
+            }
+            $normalizedSlots = [];
+            foreach ($slots as $slot) {
+                if (!is_array($slot)
+                    || !is_string($slot['checkInTime'] ?? null)
+                    || !is_string($slot['checkOutTime'] ?? null)) {
+                    throw new InvalidArgumentException('Khung giờ trong slotSelection không hợp lệ.');
+                }
+                $checkIn = Hotel_Booking_DateTime::parse($slot['checkInTime']);
+                $checkOut = Hotel_Booking_DateTime::parse($slot['checkOutTime']);
+                if ($checkOut <= $checkIn) {
+                    throw new InvalidArgumentException('checkOutTime của slot phải sau checkInTime.');
+                }
+                $normalizedSlots[] = ['checkInTime' => $checkIn, 'checkOutTime' => $checkOut];
+            }
+
+            $seen[$roomClassId] = true;
+            $result[] = ['roomClassId' => $roomClassId, 'slots' => $normalizedSlots];
+        }
+
+        if (count($seen) !== count($cartIds)) {
+            throw new InvalidArgumentException('slotSelection phải có đủ các hạng phòng trong cart.');
+        }
+        return $result;
     }
 
     /**

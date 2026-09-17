@@ -117,34 +117,73 @@
     color: #50575e;
 }
 
-.hotel-booking-warning {
-    color: #b32d2e;
-    font-weight: 600;
+/* Danh sách booking mở rộng tại chỗ, giữ ngôn ngữ thị giác WordPress. */
+.hotel-booking-admin .hb-page-heading,
+.hotel-booking-admin .hb-list-toolbar,
+.hotel-booking-admin .hb-totals,
+.hotel-booking-admin .hb-expanded-actions {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
 }
 
-.hotel-booking-catalog code {
-    margin-left: 6px;
-    opacity: 0.7;
+.hotel-booking-admin .hb-page-heading .description { margin: 6px 0 0; }
+.hotel-booking-admin .hb-list-toolbar { margin: 14px 0 4px; }
+.hotel-booking-admin .hb-dashboard-layout { display: grid; grid-template-columns: minmax(230px, 290px) minmax(0, 1fr); gap: 20px; align-items: start; }
+.hotel-booking-admin .hb-filter-panel { background: #fff; border: 1px solid #c3c4c7; border-radius: 4px; padding: 16px; }
+.hotel-booking-admin .hb-filter-panel h2 { font-size: 14px; margin: 0 0 14px; }
+.hotel-booking-admin .hotel-booking-filters { display: block; margin: 0; }
+.hotel-booking-admin .hotel-booking-filters > p { margin: 0 0 12px; }
+.hotel-booking-admin .hotel-booking-filters > p > label { display: block; font-weight: 600; margin: 0 0 4px; }
+.hotel-booking-admin .hotel-booking-filters select,
+.hotel-booking-admin .hotel-booking-filters input[type="search"] { box-sizing: border-box; max-width: none; width: 100%; }
+.hotel-booking-admin .hotel-booking-filters input[type="search"] { min-width: 0; }
+.hotel-booking-admin .hotel-booking-filters input[type="number"] { width: 110px; }
+.hotel-booking-admin .hotel-booking-filters fieldset { border: 0; margin: 16px 0; padding: 0; }
+.hotel-booking-admin .hotel-booking-filters legend { font-weight: 600; margin-bottom: 6px; }
+.hotel-booking-admin .hb-period-controls { position: relative; margin: 0 0 8px; }
+.hotel-booking-admin .hb-period-popover[hidden] { display: none; }
+.hotel-booking-admin .hb-period-popover { background: #fff; border: 1px solid #8c8f94; box-shadow: 0 3px 8px rgba(0, 0, 0, .16); display: grid; gap: 2px; left: 0; margin-top: 4px; min-width: 180px; padding: 6px; position: absolute; top: 100%; z-index: 2; }
+.hotel-booking-admin .hb-period-popover .button-link { cursor: pointer; padding: 6px 8px; text-align: left; text-decoration: none; }
+.hotel-booking-admin .hb-period-popover .button-link:hover { background: #f0f0f1; }
+.hotel-booking-admin.hb-period-enhanced .hb-period-fallback { display: none; }
+.hotel-booking-admin .hb-period-custom-range { display: grid; gap: 6px; grid-template-columns: 1fr 1fr; }
+.hotel-booking-admin .hb-period-custom-range input { box-sizing: border-box; max-width: none; width: 100%; }
+.hotel-booking-admin .hb-list-content { min-width: 0; }
+.hotel-booking-admin .hb-table-scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+.hotel-booking-admin .hb-booking-list { min-width: 920px; }
+.hotel-booking-admin .hb-booking-list th,
+.hotel-booking-admin .hb-booking-list td { vertical-align: middle; }
+.hotel-booking-admin .hb-booking-list .hb-money-column { text-align: right; white-space: nowrap; }
+.hotel-booking-admin .hb-row-status { margin-left: 7px; }
+.hotel-booking-admin .hb-booking-row { cursor: pointer; }
+.hotel-booking-admin .hb-booking-row:focus { outline: 2px solid #2271b1; outline-offset: -2px; position: relative; z-index: 1; }
+.hotel-booking-admin .hb-booking-row:focus-visible { box-shadow: inset 0 0 0 2px #fff; }
+.hotel-booking-admin .hb-booking-row--expanded td,
+.hotel-booking-admin .hb-booking-row--expanded th { background: #eaf4ff; border-top-color: #72aee6; }
+.hotel-booking-admin .hb-expanded-row td { background: #fff; padding: 0; }
+.hotel-booking-admin .hb-expanded-panel { border: 1px solid #72aee6; border-top: 0; padding: 0 18px 16px; }
+.hotel-booking-admin .hb-detail-tabs { margin: 0 -18px 18px; padding: 0 18px; }
+.hotel-booking-admin .hb-detail-tabs .nav-tab { border: 0; border-bottom: 2px solid transparent; background: transparent; }
+.hotel-booking-admin .hb-detail-tabs .nav-tab-active { border-bottom-color: #2271b1; color: #2271b1; font-weight: 600; }
+.hotel-booking-admin .hb-overview-grid { display: grid; grid-template-columns: repeat(3, minmax(160px, 1fr)); gap: 14px 28px; }
+.hotel-booking-admin .hb-overview-grid span { display: block; color: #646970; font-size: 12px; margin-bottom: 4px; }
+.hotel-booking-admin .hb-overview-grid strong { font-weight: 500; }
+.hotel-booking-admin .hb-totals { justify-content: flex-end; flex-wrap: wrap; margin-top: 18px; padding-top: 12px; border-top: 1px solid #dcdcde; }
+.hotel-booking-admin .hb-totals span { display: inline-flex; gap: 8px; white-space: nowrap; }
+.hotel-booking-admin .hb-usage-table { table-layout: auto; }
+.hotel-booking-admin .hb-expanded-actions { justify-content: flex-start; margin: 18px 0 0; }
+
+@media screen and (max-width: 960px) {
+    .hotel-booking-admin .hb-overview-grid { grid-template-columns: repeat(2, minmax(160px, 1fr)); }
 }
 
-/* Cơ sở/phòng/ca đã tắt vẫn phải thấy được ở màn quản trị (repository quản trị không lọc
-   active) — mờ đi để phân biệt với dữ liệu đang bán, nhưng không ẩn hẳn. */
-.hotel-booking-catalog .hotel-booking-inactive {
-    opacity: 0.55;
-}
-
-.hotel-booking-catalog .hotel-booking-inactive-label {
-    color: #646970;
-    font-style: italic;
-    margin-left: 6px;
-}
-
-.hotel-booking-catalog .hotel-booking-catalog__errors {
-    margin: 0.5em 0 0 1.5em;
-    list-style: disc;
-}
-
-.hotel-booking-catalog .hotel-booking-catalog__inline-form {
-    display: inline;
-    margin: 0;
+@media screen and (max-width: 782px) {
+    .hotel-booking-admin .hb-page-heading,
+    .hotel-booking-admin .hb-list-toolbar { align-items: flex-start; flex-direction: column; }
+    .hotel-booking-admin .hb-dashboard-layout { grid-template-columns: 1fr; }
+    .hotel-booking-admin .hb-filter-panel { padding: 12px; }
+    .hotel-booking-admin .hotel-booking-filters input[type="search"] { min-width: 0; width: 100%; }
+    .hotel-booking-admin .hb-overview-grid { grid-template-columns: 1fr; }
 }
